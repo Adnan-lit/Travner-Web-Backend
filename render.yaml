@@ -1,0 +1,37 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Secrets marked `sync: false` are entered in the Render dashboard on first deploy.
+services:
+  - type: web
+    name: travner-api
+    runtime: docker
+    plan: starter # the free plan sleeps after 15 min idle and drops chat WebSockets
+    region: singapore
+    branch: master
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    autoDeploy: true
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DATABASE
+        value: TravnerDB
+      - key: JWT_PRIVATE_KEY_PEM
+        sync: false
+      - key: JWT_PUBLIC_KEY_PEM
+        sync: false
+      # Exact frontend origin(s), comma separated.
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: WS_ALLOWED_ORIGINS
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      # Render's load balancer reaches the app from its private network.
+      - key: APP_SECURITY_TRUSTED_PROXIES
+        value: 10.0.0.0/8
+      - key: APP_BOOTSTRAP_ADMIN_USERNAME
+        sync: false
+      - key: APP_BOOTSTRAP_ADMIN_PASSWORD
+        sync: false

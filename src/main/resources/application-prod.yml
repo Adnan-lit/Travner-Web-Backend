@@ -7,23 +7,8 @@ spring:
       uri: ${MONGODB_URI}
       database: ${MONGODB_DATABASE:TravnerDB}
       auto-index-creation: false  # Disable for production stability
-      # Production connection pool settings
-      options:
-        max-connections-per-host: ${MONGO_MAX_CONNECTIONS:50}
-        min-connections-per-host: ${MONGO_MIN_CONNECTIONS:5}
-        max-wait-time: ${MONGO_MAX_WAIT_TIME:30000}
-        connect-timeout: ${MONGO_CONNECT_TIMEOUT:10000}
-        socket-timeout: ${MONGO_SOCKET_TIMEOUT:30000}
-        server-selection-timeout: ${MONGO_SERVER_SELECTION_TIMEOUT:30000}
-        # Production-ready settings
-        ssl: true
-        ssl-invalid-hostname-allowed: false
-        retry-writes: true
-        retry-reads: true
-        # Connection resilience
-        max-connection-idle-time: 60000
-        max-connection-life-time: 0
-        heartbeat-frequency: 10000
+      # Pool/timeouts are not Spring properties; tune them in MONGODB_URI
+      # (e.g. ?maxPoolSize=50&connectTimeoutMS=10000).
   servlet:
     multipart:
       max-file-size: 20MB
@@ -31,13 +16,11 @@ spring:
 
 server:
   port: ${PORT:8080}
+  shutdown: graceful
   servlet:
     context-path: /
 
 app:
-  upload:
-    dir: ${APP_UPLOAD_DIR:/app/uploads}
-
   # Refresh cookies must be Secure over HTTPS in production.
   jwt:
     refresh-cookie-secure: ${JWT_REFRESH_COOKIE_SECURE:true}
@@ -51,21 +34,6 @@ app:
 
   websocket:
     allowed-origins: ${WS_ALLOWED_ORIGINS:https://travner.vercel.app}
-
-  # Chat Configuration
-  chat:
-    message:
-      max-length: ${CHAT_MESSAGE_MAX_LENGTH:4000}
-      max-attachments: ${CHAT_MESSAGE_MAX_ATTACHMENTS:5}
-    rate-limit:
-      messages-per-minute: ${CHAT_RATE_LIMIT_MESSAGES:60}
-      typing-cooldown-seconds: ${CHAT_TYPING_COOLDOWN:2}
-    broker:
-      type: ${CHAT_BROKER_TYPE:simple}
-      relay-host: ${CHAT_RELAY_HOST:localhost}
-      relay-port: ${CHAT_RELAY_PORT:61613}
-      relay-login: ${CHAT_RELAY_LOGIN:guest}
-      relay-passcode: ${CHAT_RELAY_PASSCODE:guest}
 
 # Production actuator configuration
 management:
@@ -98,7 +66,7 @@ info:
     java:
       version: "@java.version@"
 
-# Production logging configuration
+# Production logging: stdout only (collected by Render)
 logging:
   level:
     org.adnan.travner: ${LOG_LEVEL:WARN}
@@ -110,10 +78,9 @@ logging:
     root: WARN
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+  # Override the base file appender; container disks are ephemeral.
   file:
-    name: ${LOG_FILE_PATH:/app/logs/travner.log}
-    max-size: 50MB
-    max-history: 7
+    name: ""
 
 # Bootstrap admin is opt-in; see APP_BOOTSTRAP_* in env.example.
 # The former `security.user` block was dead configuration: Spring Security in

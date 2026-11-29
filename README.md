@@ -1,0 +1,75 @@
+# Travner Backend
+
+Spring Boot 3.5 / Java 21 REST + STOMP API for Travner: community posts,
+marketplace, chat, itineraries, travel buddies, local guides and an
+OpenRouter-backed AI travel assistant. Data lives in MongoDB (files in GridFS).
+
+## Run locally
+
+Requirements: JDK 21 and MongoDB **running as a replica set** (Atlas clusters
+are; for a local `mongod` start it with `--replSet rs0` and run `rs.initiate()`
+once). Checkout and cart updates use `@Transactional` and fail on a standalone
+server; the backend logs a startup `WARN` and reports
+`mongoReplicaSet.replicaSet=false` on `/actuator/health` in that case.
+
+```bash
+cp env.example .env   # loaded automatically by spring-dotenv
+./mvnw spring-boot:run
+```
+
+The API listens on `http://localhost:8080`.
+
+All variables are documented in [`env.example`](env.example). The important ones:
+
+| Variable | Notes |
+|---|---|
+| `MONGODB_URI`, `MONGODB_DATABASE` | Required. Put pool/timeout options in the URI. |
+| `SPRING_PROFILES_ACTIVE` | `dev` locally, `prod` in deployment. |
+| `JWT_PRIVATE_KEY_PEM`, `JWT_PUBLIC_KEY_PEM` | Set in production, otherwise tokens are invalidated on every restart. |
+| `CORS_ALLOWED_ORIGINS`, `WS_ALLOWED_ORIGINS` | Exact frontend origins. |
+| `OPENROUTER_API_KEY` | Optional; enables `/api/ai/**`. Without it those endpoints report the service as not configured. |
+| `APP_BOOTSTRAP_ADMIN_USERNAME`, `APP_BOOTSTRAP_ADMIN_PASSWORD` | Optional one-time first admin. There is no default admin. |
+
+## Deploy to Render
+
+The service is defined in [`render.yaml`](render.yaml) (Docker, Singapore,
+health check on `/actuator/health`). In Render choose **New → Blueprint**, point
+it at this repo, then fill in the secrets it asks for:
+
+- `MONGODB_URI`: an Atlas connection string (Atlas is a replica set, which is
+  required). Put the Atlas cluster in the same region and allow Render's
+  outbound IPs in the Atlas network access list.
+- `JWT_PRIVATE_KEY_PEM` / `JWT_PUBLIC_KEY_PEM`: paste the PEM files as-is
+  (multi-line values are fine). Generate them once:
+
+  ```bash
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private.pem
+  openssl pkey -in jwt-private.pem -pubout -out jwt-public.pem
+  ```
+
+- `CORS_ALLOWED_ORIGINS` and `WS_ALLOWED_ORIGINS`: the exact Vercel origin,
+  e.g. `https://travner.vercel.app`.
+- `OPENROUTER_API_KEY`: optional.
+
+The frontend reaches the API through a same-origin Vercel rewrite (the refresh
+cookie is `SameSite=Strict`), and chat connects directly to `/ws` on Render.
+The STOMP broker and rate limiter are in-memory, so run a **single instance**.
+
+## AI assistant
+
+`AIService` calls OpenRouter's free models (default
+`mistralai/mistral-7b-instruct:free`). Get a key at
+<https://openrouter.ai/keys> and set `OPENROUTER_API_KEY`. Check it with:
+
+```bash
+curl http://localhost:8080/api/ai/health
+```
+
+## Tests
+
+```bash
+./mvnw test
+```
+
+Integration tests start a MongoDB replica set through Testcontainers and are
+skipped when Docker is unavailable.

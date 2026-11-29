@@ -26,4 +26,24 @@ class ClientAddressResolverTest {
 
         assertThat(resolver.resolveClientIp(request)).isEqualTo("203.0.113.10");
     }
+
+    @Test
+    void trustsProxiesInsideConfiguredCidrRange() {
+        ClientAddressResolver cidrResolver = new ClientAddressResolver("10.0.0.0/8");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("10.214.3.7");
+        request.addHeader("X-Forwarded-For", "198.51.100.8, 76.76.21.9");
+
+        assertThat(cidrResolver.resolveClientIp(request)).isEqualTo("198.51.100.8");
+    }
+
+    @Test
+    void ignoresForwardedForFromRemoteOutsideCidrRange() {
+        ClientAddressResolver cidrResolver = new ClientAddressResolver("10.0.0.0/8");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("11.0.0.1");
+        request.addHeader("X-Forwarded-For", "198.51.100.8");
+
+        assertThat(cidrResolver.resolveClientIp(request)).isEqualTo("11.0.0.1");
+    }
 }
