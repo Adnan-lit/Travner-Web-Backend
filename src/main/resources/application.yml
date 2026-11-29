@@ -20,9 +20,6 @@ server:
     context-path: /
 
 app:
-  upload:
-    dir: ${APP_UPLOAD_DIR:${user.home}/travner-uploads}
-
   # JWT auth (decisions D1/D2). In prod set JWT_PRIVATE_KEY_PEM/JWT_PUBLIC_KEY_PEM
   # to stable keys; otherwise an ephemeral RSA key is generated per startup.
   jwt:
@@ -42,52 +39,18 @@ app:
   websocket:
     allowed-origins: ${WS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:4200,http://localhost:5173}
 
-  # Chat Configuration
-  chat:
-    message:
-      max-length: ${CHAT_MESSAGE_MAX_LENGTH:4000}
-      max-attachments: ${CHAT_MESSAGE_MAX_ATTACHMENTS:5}
-    rate-limit:
-      messages-per-minute: ${CHAT_RATE_LIMIT_MESSAGES:60}
-      typing-cooldown-seconds: ${CHAT_TYPING_COOLDOWN:2}
-    broker:
-      type: ${CHAT_BROKER_TYPE:simple} # simple or external
-      relay-host: ${CHAT_RELAY_HOST:localhost}
-      relay-port: ${CHAT_RELAY_PORT:61613}
-      relay-login: ${CHAT_RELAY_LOGIN:guest}
-      relay-passcode: ${CHAT_RELAY_PASSCODE:guest}
-
   # AI Configuration
   ai:
     openrouter:
       api-key: ${OPENROUTER_API_KEY:}
       base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
-      timeout: ${AI_TIMEOUT:30000}
-      cache-ttl: ${AI_CACHE_TTL:3600}
-
-  # Cache Configuration
-  cache:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
-      database: ${REDIS_DATABASE:0}
-      timeout: ${REDIS_TIMEOUT:2000}
-
-  # Elasticsearch Configuration
-  elasticsearch:
-    host: ${ELASTICSEARCH_HOST:localhost}
-    port: ${ELASTICSEARCH_PORT:9200}
-    username: ${ELASTICSEARCH_USERNAME:}
-    password: ${ELASTICSEARCH_PASSWORD:}
-    index-prefix: ${ELASTICSEARCH_INDEX_PREFIX:travner}
 
 # Actuator configuration for monitoring
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,env
+        include: health,info,metrics
       base-path: /actuator
   endpoint:
     health:
@@ -128,5 +91,4 @@ logging:
 
 # Security is configured in Java (SecurityConfig). The former `security.user`
 # block here was dead configuration and shipped a default password.
-
 

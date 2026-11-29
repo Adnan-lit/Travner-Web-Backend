@@ -79,7 +79,6 @@ public class SpringSecurity {
 
                         // Admin endpoints - require ADMIN role
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/debug/**").hasRole("ADMIN")
 
                         // Post management - require authentication for write operations
                         .requestMatchers(HttpMethod.POST, "/api/posts").hasAnyRole("USER", "ADMIN")
