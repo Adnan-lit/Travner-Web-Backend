@@ -17,4 +17,6 @@ public class AuthUser {
     private String username;
     private String email;
     private List<String> roles;
+    /** Null when unknown (e.g. built from a JWT principal without a DB read). */
+    private Boolean emailVerified;
 }

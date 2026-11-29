@@ -28,6 +28,19 @@ services:
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
+      # Emailed verification/reset links point here, e.g. https://travner.vercel.app
+      - key: FRONTEND_URL
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
       # Render's load balancer reaches the app from its private network.
       - key: APP_SECURITY_TRUSTED_PROXIES
         value: 10.0.0.0/8

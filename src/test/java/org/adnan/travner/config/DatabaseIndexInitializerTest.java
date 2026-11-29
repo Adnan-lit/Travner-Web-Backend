@@ -104,20 +104,21 @@ class DatabaseIndexInitializerTest {
                 .map(user -> user.getString("email")).collect(Collectors.toSet()));
 
         ArgumentCaptor<Index> indexes = ArgumentCaptor.forClass(Index.class);
-        verify(indexOperations, times(13)).ensureIndex(indexes.capture());
+        verify(indexOperations, times(16)).ensureIndex(indexes.capture());
         assertEquals(Set.of("users_userName_unique", "users_email_unique",
                         "follows_follower_following_unique", "post_votes_post_user_unique",
                         "carts_userId_unique", "posts_published_createdAt_idx",
                         "posts_author_createdAt_idx", "products_available_createdAt_idx",
                         "products_category_available_idx", "chat_messages_conversation_createdAt_idx",
                         "chat_conversations_participants_lastMessageAt_idx", "orders_userId_orderedAt_idx",
-                        "orders_itemsSellerId_status_idx"),
+                        "orders_itemsSellerId_status_idx", "account_tokens_tokenHash_unique",
+                        "account_tokens_user_purpose_idx", "account_tokens_expiresAt_ttl"),
                 indexes.getAllValues().stream()
                         .map(index -> index.getIndexOptions().getString("name"))
                         .collect(Collectors.toSet()));
         assertEquals(Set.of("users_userName_unique", "users_email_unique",
                         "follows_follower_following_unique", "post_votes_post_user_unique",
-                        "carts_userId_unique"),
+                        "carts_userId_unique", "account_tokens_tokenHash_unique"),
                 indexes.getAllValues().stream()
                         .filter(index -> index.getIndexOptions().getBoolean("unique", false))
                         .map(index -> index.getIndexOptions().getString("name"))
@@ -135,7 +136,7 @@ class DatabaseIndexInitializerTest {
         initializer.run(null);
 
         ArgumentCaptor<Index> indexes = ArgumentCaptor.forClass(Index.class);
-        verify(indexOperations, times(13)).ensureIndex(indexes.capture());
+        verify(indexOperations, times(16)).ensureIndex(indexes.capture());
         Document byName = new Document();
         indexes.getAllValues().forEach(index ->
                 byName.put(index.getIndexOptions().getString("name"), index.getIndexKeys()));
@@ -156,6 +157,26 @@ class DatabaseIndexInitializerTest {
                 byName.get("orders_userId_orderedAt_idx"));
         assertEquals(new Document("items.sellerId", 1).append("status", 1),
                 byName.get("orders_itemsSellerId_status_idx"));
+        assertEquals(new Document("userId", 1).append("purpose", 1),
+                byName.get("account_tokens_user_purpose_idx"));
+    }
+
+    @Test
+    void accountTokensExpireThroughATtlIndex() {
+        when(mongoTemplate.findAll(Document.class, "users")).thenReturn(List.of());
+        when(mongoTemplate.findAll(Document.class, "carts")).thenReturn(List.of());
+        when(mongoTemplate.indexOps(anyString())).thenReturn(indexOperations);
+
+        initializer.run(null);
+
+        ArgumentCaptor<Index> indexes = ArgumentCaptor.forClass(Index.class);
+        verify(indexOperations, times(16)).ensureIndex(indexes.capture());
+        Index ttl = indexes.getAllValues().stream()
+                .filter(index -> "account_tokens_expiresAt_ttl".equals(index.getIndexOptions().getString("name")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(new Document("expiresAt", 1), ttl.getIndexKeys());
+        assertEquals(0L, ((Number) ttl.getIndexOptions().get("expireAfterSeconds")).longValue());
     }
 
     @Test
@@ -188,7 +209,7 @@ class DatabaseIndexInitializerTest {
         initializer.run(null);
 
         ArgumentCaptor<Index> indexes = ArgumentCaptor.forClass(Index.class);
-        verify(indexOperations, times(12)).ensureIndex(indexes.capture());
+        verify(indexOperations, times(15)).ensureIndex(indexes.capture());
         assertTrue(indexes.getAllValues().stream().noneMatch(index ->
                 index.getIndexKeys().containsKey("userName")));
     }
@@ -254,7 +275,7 @@ class DatabaseIndexInitializerTest {
 
         verify(mongoTemplate).remove(follow2);
         verify(mongoTemplate).remove(vote2);
-        verify(indexOperations, times(13)).ensureIndex(any(Index.class));
+        verify(indexOperations, times(16)).ensureIndex(any(Index.class));
     }
 
     private Document rawCart(String userId) {

@@ -28,6 +28,7 @@ All variables are documented in [`env.example`](env.example). The important ones
 | `JWT_PRIVATE_KEY_PEM`, `JWT_PUBLIC_KEY_PEM` | Set in production, otherwise tokens are invalidated on every restart. |
 | `CORS_ALLOWED_ORIGINS`, `WS_ALLOWED_ORIGINS` | Exact frontend origins. |
 | `OPENROUTER_API_KEY` | Optional; enables `/api/ai/**`. Without it those endpoints report the service as not configured. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`, `FRONTEND_URL` | Verification and password-reset email. Leave `SMTP_HOST` empty to skip sending (logged as a warning). |
 | `APP_BOOTSTRAP_ADMIN_USERNAME`, `APP_BOOTSTRAP_ADMIN_PASSWORD` | Optional one-time first admin. There is no default admin. |
 
 ## Deploy to Render
@@ -50,6 +51,9 @@ it at this repo, then fill in the secrets it asks for:
 - `CORS_ALLOWED_ORIGINS` and `WS_ALLOWED_ORIGINS`: the exact Vercel origin,
   e.g. `https://travner.vercel.app`.
 - `OPENROUTER_API_KEY`: optional.
+- `FRONTEND_URL`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`:
+  email for verification and password reset (any SMTP provider; port 587
+  with STARTTLS by default). Without `SMTP_HOST` no email is sent.
 
 The frontend reaches the API through a same-origin Vercel rewrite (the refresh
 cookie is `SameSite=Strict`), and chat connects directly to `/ws` on Render.

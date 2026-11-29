@@ -44,7 +44,8 @@ public class SpringSecurity {
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers("/api/public/**").permitAll()
                         // Token issuance is public; refresh is a single-use secret carried in a cookie.
-                        .requestMatchers("/api/auth/login", "/api/auth/refresh", "/api/auth/logout").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
+                                "/api/auth/verify-email", "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
                         .requestMatchers("/error").permitAll()
 
                         // WebSocket endpoints - allow connection but authenticate messages

@@ -57,6 +57,11 @@ public class UserEntry {
     @Builder.Default
     private boolean active = true;
 
+    /** Set only by the verification/reset flows; never accepted from request bodies. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @Builder.Default
+    private boolean emailVerified = false;
+
     @CreatedDate
     private LocalDateTime createdAt;
 
@@ -80,6 +85,15 @@ public class UserEntry {
 
     public void setEmail(String email) {
         this.email = IdentityNormalizer.normalizeEmail(email);
+    }
+
+    /** Profile-edit path: a different address must be verified again. */
+    public void changeEmail(String newEmail) {
+        String normalized = IdentityNormalizer.normalizeEmail(newEmail);
+        if (normalized != null && !normalized.equals(this.email)) {
+            this.email = normalized;
+            this.emailVerified = false;
+        }
     }
 
     /** Lombok's builder assigns fields directly, so normalize in the builder too. */

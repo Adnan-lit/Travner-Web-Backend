@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.adnan.travner.entry.UserEntry;
 import org.adnan.travner.exception.DuplicateUserException;
+import org.adnan.travner.service.AccountRecoveryService;
 import org.adnan.travner.service.UserService;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +38,9 @@ class PublicControllerTest {
     @Mock
     private UserService userService;
 
+    @Mock
+    private AccountRecoveryService accountRecoveryService;
+
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -44,6 +48,7 @@ class PublicControllerTest {
     void setUp() {
         PublicController controller = new PublicController();
         ReflectionTestUtils.setField(controller, "userService", userService);
+        ReflectionTestUtils.setField(controller, "accountRecoveryService", accountRecoveryService);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
@@ -128,6 +133,41 @@ class PublicControllerTest {
 
         verify(userService).isUsernameAvailable("Alice_01");
         verify(userService, never()).getByUsername(anyString());
+    }
+
+    @Test
+    void register_ignoresClientSuppliedEmailVerifiedAndSendsVerification() throws Exception {
+        when(userService.isUsernameAvailable("alice_01")).thenReturn(true);
+        UserEntry created = createdUser();
+        when(userService.getByUsername("alice_01")).thenReturn(created);
+
+        mockMvc.perform(post("/api/public/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"userName":"alice_01","email":"alice@example.com","emailVerified":true,
+                                 "password":"Password1","firstName":"Alice","lastName":"Example"}
+                                """))
+                .andExpect(status().isCreated());
+
+        org.mockito.ArgumentCaptor<UserEntry> saved = org.mockito.ArgumentCaptor.forClass(UserEntry.class);
+        verify(userService).saveNewUser(saved.capture());
+        assertFalse(saved.getValue().isEmailVerified());
+        verify(accountRecoveryService).sendVerification(created);
+    }
+
+    @Test
+    void register_succeedsEvenIfVerificationEmailFails() throws Exception {
+        when(userService.isUsernameAvailable("alice_01")).thenReturn(true);
+        when(userService.getByUsername("alice_01")).thenReturn(createdUser());
+        doThrow(new RuntimeException("mail down")).when(accountRecoveryService).sendVerification(any(UserEntry.class));
+
+        mockMvc.perform(post("/api/public/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"userName":"alice_01","email":"alice@example.com",
+                                 "password":"Password1","firstName":"Alice","lastName":"Example"}
+                                """))
+                .andExpect(status().isCreated());
     }
 
     private UserEntry createdUser() {

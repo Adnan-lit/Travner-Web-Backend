@@ -8,6 +8,7 @@ import org.adnan.travner.dto.auth.AuthResponse;
 import org.adnan.travner.dto.auth.AuthUser;
 import org.adnan.travner.entry.UserEntry;
 import org.adnan.travner.security.UserPrincipal;
+import org.adnan.travner.service.AccountRecoveryService;
 import org.adnan.travner.service.AuthService;
 import org.adnan.travner.service.UserDetailsServiceImpl;
 import org.bson.types.ObjectId;
@@ -52,6 +53,9 @@ class AuthControllerTest {
 
     @MockBean
     private AuthService authService;
+
+    @MockBean
+    private AccountRecoveryService accountRecoveryService;
 
     @MockBean
     private RateLimiter rateLimiter;
@@ -238,5 +242,98 @@ class AuthControllerTest {
 
         Mockito.verify(clientAddressResolver, Mockito.times(2)).resolveClientIp(any());
         verify(rateLimiter).allowLogin("ip:198.51.100.20");
+    }
+
+    @Test
+    void forgotPassword_isAnonymousAndAlwaysAccepted() throws Exception {
+        when(rateLimiter.allow(anyString(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(RateLimitDecision.permit());
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"Alice@Example.com\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(accountRecoveryService).requestPasswordReset("alice@example.com");
+    }
+
+    @Test
+    void forgotPassword_overPerEmailLimitStillLooksAcceptedButSendsNothing() throws Exception {
+        when(rateLimiter.allow(anyString(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(RateLimitDecision.rejected(60));
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"alice@example.com\"}"))
+                .andExpect(status().isAccepted());
+
+        Mockito.verifyNoInteractions(accountRecoveryService);
+    }
+
+    @Test
+    void forgotPassword_rejectsMalformedEmail() throws Exception {
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"not-an-email\"}"))
+                .andExpect(status().isBadRequest());
+
+        Mockito.verifyNoInteractions(accountRecoveryService);
+    }
+
+    @Test
+    void resetPassword_withInvalidToken_returns400() throws Exception {
+        Mockito.doThrow(new IllegalArgumentException("This link is invalid or has expired"))
+                .when(accountRecoveryService).resetPassword("bad", "new-password");
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"bad\",\"newPassword\":\"new-password\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void resetPassword_isAnonymousAndDelegates() throws Exception {
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"good\",\"newPassword\":\"new-password\"}"))
+                .andExpect(status().isOk());
+
+        verify(accountRecoveryService).resetPassword("good", "new-password");
+    }
+
+    @Test
+    void verifyEmail_isAnonymousAndDelegates() throws Exception {
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"good\"}"))
+                .andExpect(status().isOk());
+
+        verify(accountRecoveryService).verifyEmail("good");
+    }
+
+    @Test
+    void resendVerification_requiresAuthentication() throws Exception {
+        mockMvc.perform(post("/api/auth/resend-verification"))
+                .andExpect(status().isUnauthorized());
+
+        Mockito.verifyNoInteractions(accountRecoveryService);
+    }
+
+    @Test
+    void resendVerification_sendsForTheSignedInUser() throws Exception {
+        when(rateLimiter.allow(anyString(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(RateLimitDecision.permit());
+        UserPrincipal principal = new UserPrincipal(
+                user.getId().toHexString(), "alice", null, "alice@example.com", List.of("USER"), true);
+
+        mockMvc.perform(post("/api/auth/resend-verification").with(
+                        org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication(
+                                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                                        principal, null, principal.getAuthorities()))))
+                .andExpect(status().isAccepted());
+
+        verify(accountRecoveryService).sendVerification(user.getId().toHexString());
     }
 }

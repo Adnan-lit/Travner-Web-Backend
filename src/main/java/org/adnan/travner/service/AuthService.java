@@ -8,6 +8,7 @@ import org.adnan.travner.entry.UserEntry;
 import org.adnan.travner.repository.RefreshTokenRepository;
 import org.adnan.travner.repository.UserRepository;
 import org.adnan.travner.util.IdentityNormalizer;
+import org.adnan.travner.util.TokenHasher;
 import org.bson.types.ObjectId;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -19,13 +20,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,7 +32,6 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class AuthService {
 
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final String KEY_ID = "travner-access-key";
 
     private final UserRepository userRepository;
@@ -91,7 +85,7 @@ public class AuthService {
 
         AuthResult fresh = issueTokens(user);
         stored.setRevokedAt(Instant.now());
-        stored.setReplacedByHash(hash(fresh.refreshToken()));
+        stored.setReplacedByHash(TokenHasher.sha256(fresh.refreshToken()));
         refreshTokenRepository.save(stored);
         return fresh;
     }
@@ -132,6 +126,7 @@ public class AuthService {
                         .username(user.getUserName())
                         .email(user.getEmail())
                         .roles(user.getRoles())
+                        .emailVerified(user.isEmailVerified())
                         .build())
                 .build();
     }
@@ -156,9 +151,9 @@ public class AuthService {
                 JwsHeader.with(SignatureAlgorithm.RS256).keyId(KEY_ID).build(),
                 claims)).getTokenValue();
 
-        String rawRefresh = generateRefreshToken();
+        String rawRefresh = TokenHasher.newToken();
         RefreshToken entity = RefreshToken.builder()
-                .tokenHash(hash(rawRefresh))
+                .tokenHash(TokenHasher.sha256(rawRefresh))
                 .userId(userId)
                 .createdAt(now)
                 .expiresAt(now.plusSeconds(refreshTokenTtlDays * 24 * 60 * 60))
@@ -172,7 +167,7 @@ public class AuthService {
         if (rawToken == null || rawToken.isBlank()) {
             return Optional.empty();
         }
-        return refreshTokenRepository.findByTokenHash(hash(rawToken));
+        return refreshTokenRepository.findByTokenHash(TokenHasher.sha256(rawToken));
     }
 
     private void recordSuccessfulLogin(UserEntry user) {
@@ -181,22 +176,6 @@ public class AuthService {
             userRepository.save(user);
         } catch (Exception ignored) {
             // Bookkeeping must never fail an otherwise valid login.
-        }
-    }
-
-    private static String generateRefreshToken() {
-        byte[] bytes = new byte[32];
-        SECURE_RANDOM.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
-
-    private static String hash(String rawToken) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(rawToken.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required by the JDK", e);
         }
     }
 

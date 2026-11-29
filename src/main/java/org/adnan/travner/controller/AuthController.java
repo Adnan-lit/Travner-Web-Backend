@@ -13,7 +13,13 @@ import org.adnan.travner.config.RateLimiter;
 import org.adnan.travner.dto.ApiResponse;
 import org.adnan.travner.dto.auth.AuthResponse;
 import org.adnan.travner.dto.auth.AuthUser;
+import org.adnan.travner.dto.auth.ForgotPasswordRequest;
 import org.adnan.travner.dto.auth.LoginRequest;
+import org.adnan.travner.dto.auth.ResetPasswordRequest;
+import org.adnan.travner.dto.auth.TokenRequest;
+import org.adnan.travner.security.PrincipalIdentity;
+import org.adnan.travner.service.AccountRecoveryService;
+import org.adnan.travner.util.IdentityNormalizer;
 import org.adnan.travner.exception.ErrorCode;
 import org.adnan.travner.exception.ExceptionResponses;
 import org.adnan.travner.service.AuthService;
@@ -46,6 +52,7 @@ public class AuthController {
     private static final String REFRESH_COOKIE_PATH = "/api/auth";
 
     private final AuthService authService;
+    private final AccountRecoveryService accountRecoveryService;
     private final RateLimiter rateLimiter;
     private final ClientAddressResolver clientAddressResolver;
 
@@ -106,6 +113,58 @@ public class AuthController {
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, clearRefreshCookie().toString())
                 .build();
+    }
+
+    @PostMapping("/verify-email")
+    @Operation(summary = "Verify email", description = "Consumes the single-use token from the verification email")
+    public ResponseEntity<?> verifyEmail(@Valid @RequestBody TokenRequest request, HttpServletRequest httpRequest) {
+        RateLimitDecision decision = rateLimiter.allowLogin(clientKey(httpRequest));
+        if (!decision.allowed()) {
+            return rateLimitedResponse("Too many attempts. Please try again later.", decision.retryAfterSeconds());
+        }
+        accountRecoveryService.verifyEmail(request.getToken());
+        return ResponseEntity.ok(ApiResponse.success("Email verified", null));
+    }
+
+    @PostMapping("/resend-verification")
+    @Operation(summary = "Resend verification email", description = "Mails a new link to the signed-in user")
+    public ResponseEntity<?> resendVerification(Authentication authentication) {
+        String userId = PrincipalIdentity.requireUserId(authentication);
+        RateLimitDecision decision = rateLimiter.allow("verify-resend:" + userId, 3, 60);
+        if (!decision.allowed()) {
+            return rateLimitedResponse("Too many emails requested. Please try again later.", decision.retryAfterSeconds());
+        }
+        accountRecoveryService.sendVerification(userId);
+        return ResponseEntity.accepted().body(ApiResponse.success("If your email is unverified, a new link is on its way", null));
+    }
+
+    @PostMapping("/forgot-password")
+    @Operation(summary = "Request password reset", description = "Always 202, whether or not the email is registered")
+    public ResponseEntity<?> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request,
+                                            HttpServletRequest httpRequest) {
+        RateLimitDecision decision = rateLimiter.allowLogin(clientKey(httpRequest));
+        if (!decision.allowed()) {
+            return rateLimitedResponse("Too many attempts. Please try again later.", decision.retryAfterSeconds());
+        }
+        // Per-address cap stops mail bombing; exceeding it is silent like an unknown address.
+        String email = IdentityNormalizer.normalizeEmail(request.getEmail());
+        if (rateLimiter.allow("reset-email:" + email, 3, 60).allowed()) {
+            accountRecoveryService.requestPasswordReset(email);
+        }
+        return ResponseEntity.accepted().body(ApiResponse.success(
+                "If an account uses that email, a reset link is on its way", null));
+    }
+
+    @PostMapping("/reset-password")
+    @Operation(summary = "Reset password", description = "Sets a new password with the emailed token and revokes all sessions")
+    public ResponseEntity<?> resetPassword(@Valid @RequestBody ResetPasswordRequest request,
+                                           HttpServletRequest httpRequest) {
+        RateLimitDecision decision = rateLimiter.allowLogin(clientKey(httpRequest));
+        if (!decision.allowed()) {
+            return rateLimitedResponse("Too many attempts. Please try again later.", decision.retryAfterSeconds());
+        }
+        accountRecoveryService.resetPassword(request.getToken(), request.getNewPassword());
+        return ResponseEntity.ok(ApiResponse.success("Password updated. Please sign in again.", null));
     }
 
     @GetMapping("/me")

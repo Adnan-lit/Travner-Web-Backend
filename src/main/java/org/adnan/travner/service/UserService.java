@@ -80,6 +80,7 @@ public class UserService {
             user.setRoles(List.of("USER"));
             user.setCreatedAt(java.time.LocalDateTime.now());
             user.setActive(true);
+            user.setEmailVerified(false);
             userRepository.save(user);
         } catch (DuplicateUserException e) {
             throw e;
@@ -241,7 +242,7 @@ public class UserService {
             if (lastName != null)
                 user.setLastName(lastName);
             if (email != null)
-                user.setEmail(email);
+                user.changeEmail(email);
             userRepository.save(user);
             return true;
         } catch (RuntimeException e) {
@@ -262,7 +263,7 @@ public class UserService {
             if (lastName != null)
                 user.setLastName(lastName);
             if (email != null)
-                user.setEmail(email);
+                user.changeEmail(email);
             if (bio != null)
                 user.setBio(bio);
             if (location != null)
@@ -326,7 +327,7 @@ public class UserService {
                     }
                     case "email" -> {
                         if (value instanceof String)
-                            user.setEmail((String) value);
+                            user.changeEmail((String) value);
                     }
                     case "bio" -> {
                         if (value instanceof String)

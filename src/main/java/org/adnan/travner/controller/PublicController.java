@@ -7,6 +7,7 @@ import org.adnan.travner.exception.DuplicateUserException;
 import org.adnan.travner.util.IdentityNormalizer;
 import lombok.extern.slf4j.Slf4j;
 import org.adnan.travner.entry.UserEntry;
+import org.adnan.travner.service.AccountRecoveryService;
 import org.adnan.travner.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -23,6 +24,9 @@ public class PublicController {
 
     @Autowired
     private UserService userService;
+
+    @Autowired
+    private AccountRecoveryService accountRecoveryService;
 
     /**
      * Register a new user
@@ -50,6 +54,7 @@ public class PublicController {
 
             // Explicit DTO: the persistence entity is never part of the response contract.
             UserEntry createdUser = userService.getByUsername(userRequest.getUserName());
+            sendVerificationQuietly(createdUser);
             UserDetailDTO createdUserDetail = UserDetailDTO.from(createdUser);
 
             return ResponseEntity.status(HttpStatus.CREATED)
@@ -62,6 +67,15 @@ public class PublicController {
             log.error("Registration failed", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(ApiResponse.error("Registration failed"));
+        }
+    }
+
+    /** Signup must succeed even if the verification email can't be queued. */
+    private void sendVerificationQuietly(UserEntry user) {
+        try {
+            accountRecoveryService.sendVerification(user);
+        } catch (Exception e) {
+            log.warn("Could not issue verification email after signup: {}", e.getMessage());
         }
     }
 
