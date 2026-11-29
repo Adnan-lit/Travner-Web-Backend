@@ -45,8 +45,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toArray(String[]::new);
+        // Plain WebSocket (no SockJS fallback): every supported browser has it,
+        // and it works directly behind Render's proxy.
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns(origins)
-                .withSockJS();
+                .setAllowedOriginPatterns(origins);
     }
 }
