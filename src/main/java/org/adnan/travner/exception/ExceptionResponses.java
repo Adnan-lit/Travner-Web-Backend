@@ -7,11 +7,13 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.validation.BindException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
@@ -98,6 +100,18 @@ public final class ExceptionResponses {
                 || cause instanceof jakarta.validation.ConstraintViolationException) {
             log.warn("Validation failed [trace={}]: {}", traceId(), cause.getMessage());
             return of(ErrorCode.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, safeClientMessage(cause));
+        }
+
+        if (cause instanceof HttpMessageNotReadableException) {
+            log.warn("Unreadable request body [trace={}]", traceId());
+            return of(ErrorCode.INVALID_REQUEST, HttpStatus.BAD_REQUEST, "Malformed request body");
+        }
+        // Spring MVC's own client errors (wrong method, unsupported media type,
+        // missing parameter, ResponseStatusException) keep their 4xx status.
+        if (cause instanceof ErrorResponse errorResponse && errorResponse.getStatusCode().is4xxClientError()) {
+            HttpStatus status = HttpStatus.valueOf(errorResponse.getStatusCode().value());
+            log.warn("Client error {} [trace={}]: {}", status.value(), traceId(), cause.getClass().getSimpleName());
+            return of(ErrorCode.INVALID_REQUEST, status, status.getReasonPhrase());
         }
 
         // Anything else is a server error: log with stack trace, return a fixed message.

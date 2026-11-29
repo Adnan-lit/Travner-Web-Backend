@@ -2,7 +2,7 @@
 # Secrets marked `sync: false` are entered in the Render dashboard on first deploy.
 services:
   - type: web
-    name: travner-api
+    name: travner-web-backend
     runtime: docker
     plan: starter # the free plan sleeps after 15 min idle and drops chat WebSockets
     region: singapore

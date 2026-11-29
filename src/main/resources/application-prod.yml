@@ -28,6 +28,9 @@ server:
     context-path: /
 
 app:
+  # Emailed verification/reset links point here.
+  frontend-url: ${FRONTEND_URL:https://travner.vercel.app}
+
   # Refresh cookies must be Secure over HTTPS in production.
   jwt:
     refresh-cookie-secure: ${JWT_REFRESH_COOKIE_SECURE:true}

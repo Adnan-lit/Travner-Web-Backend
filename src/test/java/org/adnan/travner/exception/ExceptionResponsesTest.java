@@ -117,4 +117,24 @@ class ExceptionResponsesTest {
         assertFalse(body.getMessage().contains("secret-value"));
         assertTrue(body.getMessage().contains("page"));
     }
+
+    @Test
+    void wrongHttpMethodMapsTo405InsteadOf500() {
+        ResponseEntity<ApiResponse<Object>> response = ExceptionResponses.from(
+                new org.springframework.web.HttpRequestMethodNotSupportedException("GET"));
+
+        assertEquals(HttpStatus.METHOD_NOT_ALLOWED, response.getStatusCode());
+        assertEquals(ErrorCode.INVALID_REQUEST.value(), response.getBody().getCode());
+    }
+
+    @Test
+    void malformedJsonBodyMapsTo400() {
+        ResponseEntity<ApiResponse<Object>> response = ExceptionResponses.from(
+                new org.springframework.http.converter.HttpMessageNotReadableException(
+                        "JSON parse error: secret detail",
+                        new org.springframework.mock.http.MockHttpInputMessage(new byte[0])));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals("Malformed request body", response.getBody().getMessage());
+    }
 }
