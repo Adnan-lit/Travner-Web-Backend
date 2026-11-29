@@ -29,4 +29,14 @@ class RateLimitingConfigTest {
         assertThat(rateLimiter.allowLogin("ip:198.51.100.11").allowed()).isFalse();
         assertThat(rateLimiter.allowRefresh("ip:198.51.100.11").allowed()).isTrue();
     }
+
+    @Test
+    void aiRequestsUseTheirOwnTighterBucket() {
+        for (int i = 0; i < 10; i++) {
+            assertThat(rateLimiter.allowAi("ip:198.51.100.12").allowed()).isTrue();
+        }
+
+        assertThat(rateLimiter.allowAi("ip:198.51.100.12").allowed()).isFalse();
+        assertThat(rateLimiter.allowApi("ip:198.51.100.12").allowed()).isTrue();
+    }
 }

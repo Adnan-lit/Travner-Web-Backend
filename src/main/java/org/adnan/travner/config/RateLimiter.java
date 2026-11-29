@@ -27,4 +27,6 @@ public interface RateLimiter {
     boolean isUploadAllowed(String key);
 
     RateLimitDecision allowUpload(String key);
+
+    RateLimitDecision allowAi(String key);
 }

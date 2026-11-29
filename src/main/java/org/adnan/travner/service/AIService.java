@@ -38,7 +38,11 @@ public class AIService {
     @Value("${app.ai.openrouter.base-url:https://openrouter.ai/api/v1}")
     private String openRouterBaseUrl;
 
-    // Free models available on OpenRouter
+    /** Longest chat message accepted, to bound prompt size and token cost. */
+    static final int MAX_CHAT_MESSAGE_LENGTH = 2000;
+
+    // Free models available on OpenRouter. Clients may only choose from this
+    // list; anything else could be billed to the project's API key.
     private static final List<String> FREE_MODELS = List.of(
         "mistralai/mistral-7b-instruct:free",
         "microsoft/phi-3-mini-128k-instruct:free",
@@ -53,17 +57,6 @@ public class AIService {
     public String getTravelRecommendations(TravelPreferences preferences) {
         String prompt = buildTravelRecommendationPrompt(preferences);
         return callOpenRouterAPI(prompt, FREE_MODELS.get(0));
-    }
-
-    private String normalizeModel(String model) {
-        if (model == null || model.isBlank()) {
-            return "mistralai/mistral-7b-instruct"; // default if not provided
-        }
-        // Remove trailing ":free" if caller passes free tag; OpenRouter accepts base name too
-        if (model.endsWith(":free")) {
-            return model.substring(0, model.length() - 5);
-        }
-        return model;
     }
 
     /**
@@ -142,7 +135,14 @@ public class AIService {
      * Generic chat endpoint: send a raw user message and optional model
      */
     public String chat(String userMessage, String model) {
+        if (userMessage.length() > MAX_CHAT_MESSAGE_LENGTH) {
+            throw new IllegalArgumentException(
+                    "message must be at most " + MAX_CHAT_MESSAGE_LENGTH + " characters");
+        }
         String chosenModel = (model == null || model.isBlank()) ? FREE_MODELS.get(0) : model;
+        if (!FREE_MODELS.contains(chosenModel)) {
+            throw new IllegalArgumentException("Unsupported model: " + chosenModel);
+        }
         return callOpenRouterAPI(userMessage, chosenModel);
     }
 
@@ -165,7 +165,7 @@ public class AIService {
 
         try {
             Map<String, Object> requestBody = new HashMap<>();
-            requestBody.put("model", normalizeModel(model));
+            requestBody.put("model", model);
             requestBody.put("messages", List.of(
                 Map.of("role", "system", "content", "You are a Bangladesh travel guide bot providing helpful travel advice."),
                 Map.of("role", "user", "content", prompt)

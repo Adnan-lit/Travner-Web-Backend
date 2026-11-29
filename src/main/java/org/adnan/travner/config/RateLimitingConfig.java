@@ -110,6 +110,14 @@ public class RateLimitingConfig implements RateLimiter {
     }
 
     /**
+     * AI rate limiting (10 requests per minute); each call costs OpenRouter quota
+     */
+    @Override
+    public RateLimitDecision allowAi(String key) {
+        return allow("ai:" + key, 10, 1);
+    }
+
+    /**
      * Simple rate limit entry
      */
     private static class RateLimitEntry {

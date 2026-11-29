@@ -87,6 +87,8 @@ public class RateLimitingFilter implements Filter {
             return rateLimiter.allowLogin(clientId);
         } else if (path.startsWith("/api/media/upload") || path.startsWith("/api/chat/upload")) {
             return rateLimiter.allowUpload(clientId);
+        } else if (path.startsWith("/api/ai/") && !path.equals("/api/ai/health")) {
+            return rateLimiter.allowAi(clientId);
         } else if (path.startsWith("/api/chat/") || path.startsWith("/ws/")) {
             return rateLimiter.allowChat(clientId);
         } else {
