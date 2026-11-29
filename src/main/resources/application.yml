@@ -11,6 +11,11 @@ spring:
     multipart:
       max-file-size: 20MB
       max-request-size: 25MB
+  # Bounded in-memory cache for AI answers and analytics (see @Cacheable).
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=500,expireAfterWrite=30m
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
 

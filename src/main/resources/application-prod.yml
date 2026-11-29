@@ -14,6 +14,13 @@ spring:
       max-file-size: 20MB
       max-request-size: 25MB
 
+# API docs are a development aid; don't publish them in production.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 server:
   port: ${PORT:8080}
   shutdown: graceful
@@ -76,8 +83,10 @@ logging:
     org.springframework.boot: WARN
     org.springframework: WARN
     root: WARN
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+  # One JSON object per line (ECS) so Render's log search can filter fields.
+  structured:
+    format:
+      console: ecs
   # Override the base file appender; container disks are ephemeral.
   file:
     name: ""
