@@ -71,9 +71,8 @@ public class DataSeeder implements CommandLineRunner {
                 .email("john.doe@example.com")
                 .firstName("John")
                 .lastName("Doe")
-                .bio("Travel enthusiast and adventure seeker")
-                .location("New York, USA")
-                .profileImageUrl("https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&h=150&fit=crop&crop=face")
+                .bio("Weekend trips out of Dhaka, mostly by train")
+                .location("Dhaka")
                 .roles(Arrays.asList("USER"))
                 .active(true)
                 .createdAt(LocalDateTime.now().minusDays(30))
@@ -85,9 +84,8 @@ public class DataSeeder implements CommandLineRunner {
                 .email("jane.smith@example.com")
                 .firstName("Jane")
                 .lastName("Smith")
-                .bio("Photographer and travel blogger")
-                .location("London, UK")
-                .profileImageUrl("https://images.unsplash.com/photo-1494790108755-2616b612b786?w=150&h=150&fit=crop&crop=face")
+                .bio("Photographs rivers and boats; slow travel by launch")
+                .location("Khulna")
                 .roles(Arrays.asList("USER"))
                 .active(true)
                 .createdAt(LocalDateTime.now().minusDays(25))
@@ -99,9 +97,8 @@ public class DataSeeder implements CommandLineRunner {
                 .email("mike.wilson@example.com")
                 .firstName("Mike")
                 .lastName("Wilson")
-                .bio("Backpacker and budget travel expert")
-                .location("Sydney, Australia")
-                .profileImageUrl("https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&h=150&fit=crop&crop=face")
+                .bio("Hill tracts on a budget: Bandarban, Sajek, Rangamati")
+                .location("Chattogram")
                 .roles(Arrays.asList("USER"))
                 .active(true)
                 .createdAt(LocalDateTime.now().minusDays(20))
@@ -113,9 +110,8 @@ public class DataSeeder implements CommandLineRunner {
                 .email("sarah.jones@example.com")
                 .firstName("Sarah")
                 .lastName("Jones")
-                .bio("Luxury travel consultant")
-                .location("Paris, France")
-                .profileImageUrl("https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150&h=150&fit=crop&crop=face")
+                .bio("Tea estates, haor season and the rest of Sylhet division")
+                .location("Sylhet")
                 .roles(Arrays.asList("USER"))
                 .active(true)
                 .createdAt(LocalDateTime.now().minusDays(15))
@@ -127,9 +123,8 @@ public class DataSeeder implements CommandLineRunner {
                 .email("alex.chen@example.com")
                 .firstName("Alex")
                 .lastName("Chen")
-                .bio("Food blogger and cultural explorer")
-                .location("Tokyo, Japan")
-                .profileImageUrl("https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&h=150&fit=crop&crop=face")
+                .bio("Eats my way around Old Dhaka and writes it down")
+                .location("Old Dhaka")
                 .roles(Arrays.asList("USER"))
                 .active(true)
                 .createdAt(LocalDateTime.now().minusDays(10))
@@ -226,7 +221,7 @@ public class DataSeeder implements CommandLineRunner {
         
         // Create a group conversation
         ChatConversation groupConversation = ChatConversation.builder()
-            .title("Travel Enthusiasts")
+            .title("Sylhet trip planning")
             .type("GROUP")
             .participantIds(Arrays.asList(users.get(0).getId().toString(), users.get(1).getId().toString(), users.get(2).getId().toString()))
             .createdAt(LocalDateTime.now().minusDays(10))
@@ -264,7 +259,7 @@ public class DataSeeder implements CommandLineRunner {
                 .conversationId(conversation.getId().toString())
                 .senderId(participants.get(0).getId().toString())
                 .senderUsername(participants.get(0).getUserName())
-                .content("Hey everyone! How is your travel planning going?")
+                .content("Is anyone taking the Parabat Express to Sreemangal on the 15th?")
                 .messageType("TEXT")
                 .createdAt(LocalDateTime.now().minusDays(2))
                 .build(),
@@ -273,7 +268,7 @@ public class DataSeeder implements CommandLineRunner {
                 .conversationId(conversation.getId().toString())
                 .senderId(participants.get(1).getId().toString())
                 .senderUsername(participants.get(1).getUserName())
-                .content("Great! Just booked my flight to Japan. So excited!")
+                .content("Yes, booked snigdha seats. Leaving Kamalapur at 6:40.")
                 .messageType("TEXT")
                 .createdAt(LocalDateTime.now().minusDays(1))
                 .build(),
@@ -282,7 +277,7 @@ public class DataSeeder implements CommandLineRunner {
                 .conversationId(conversation.getId().toString())
                 .senderId(participants.get(0).getId().toString())
                 .senderUsername(participants.get(0).getUserName())
-                .content("That is awesome! I have been to Japan before. You will love it!")
+                .content("Good. Lawachara is best early, so plan the forest walk for the second morning.")
                 .messageType("TEXT")
                 .createdAt(LocalDateTime.now().minusHours(12))
                 .build()
@@ -293,135 +288,169 @@ public class DataSeeder implements CommandLineRunner {
 
     private void seedItineraries() {
         log.info("Seeding itineraries...");
-        
+
         List<UserEntry> users = userRepository.findAll();
-        if (users.isEmpty()) {
-            log.warn("No users found. Cannot seed itineraries.");
+        if (users.size() < 4) {
+            log.warn("Not enough users. Cannot seed itineraries.");
             return;
         }
-        
+
+        LocalDateTime sylhetStart = LocalDateTime.now().plusDays(20).withHour(0).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime sundarbansStart = LocalDateTime.now().plusDays(40).withHour(0).withMinute(0).withSecond(0).withNano(0);
+
         List<ItineraryEntry> itineraries = Arrays.asList(
             ItineraryEntry.builder()
-                .title("7 Days in Japan")
-                .description("A comprehensive 7-day itinerary covering Tokyo, Kyoto, and Osaka")
-                .destination("Japan")
-                .destinationCountry("Japan")
-                .destinationCity("Tokyo")
-                .estimatedBudget(1500)
-                .currency("USD")
-                .author(users.get(0))
-                .tags(Arrays.asList("japan", "tokyo", "kyoto", "osaka"))
+                .title("Sreemangal tea country in 3 days")
+                .description("Train from Dhaka, two nights near Lawachara, tea estates by rickshaw and seven-layer tea before heading back.")
+                .destination("Sreemangal")
+                .destinationCountry("Bangladesh")
+                .destinationCity("Sreemangal")
+                .startDate(sylhetStart)
+                .endDate(sylhetStart.plusDays(2).withHour(23))
+                .estimatedBudget(9500)
+                .currency("BDT")
+                .author(users.get(3))
+                .tags(Arrays.asList("tea", "forest", "train"))
+                .items(Arrays.asList(
+                    item("Parabat Express to Sreemangal", "Kamalapur station", "transport", sylhetStart.withHour(6).withMinute(40), sylhetStart.withHour(11).withMinute(30), 500, "Book snigdha class a week ahead"),
+                    item("Check in near Lawachara", "Radhanagar", "accommodation", sylhetStart.withHour(13), sylhetStart.withHour(14), 3500, null),
+                    item("Lawachara forest walk", "Lawachara National Park", "activity", sylhetStart.plusDays(1).withHour(7), sylhetStart.plusDays(1).withHour(10), 300, "Go early to hear the hoolock gibbons"),
+                    item("Seven-layer tea at Nilkantha", "Ramnagar", "food", sylhetStart.plusDays(1).withHour(16), sylhetStart.plusDays(1).withHour(17), 100, null),
+                    item("Train back to Dhaka", "Sreemangal station", "transport", sylhetStart.plusDays(2).withHour(15), sylhetStart.plusDays(2).withHour(20), 500, null)))
                 .isPublic(true)
+                .isTemplate(true)
                 .createdAt(LocalDateTime.now().minusDays(5))
                 .build(),
-                
+
             ItineraryEntry.builder()
-                .title("European Adventure")
-                .description("2 weeks exploring major European cities")
-                .destination("Europe")
-                .destinationCountry("Europe")
-                .destinationCity("Paris")
-                .estimatedBudget(3000)
-                .currency("EUR")
+                .title("Sundarbans by launch, 3 days")
+                .description("Leave from Mongla with a licensed tour operator: Karamjal, Kotka beach and the creeks at dawn.")
+                .destination("Sundarbans")
+                .destinationCountry("Bangladesh")
+                .destinationCity("Mongla")
+                .startDate(sundarbansStart)
+                .endDate(sundarbansStart.plusDays(2).withHour(23))
+                .estimatedBudget(18000)
+                .currency("BDT")
                 .author(users.get(1))
-                .tags(Arrays.asList("europe", "cities", "culture"))
+                .tags(Arrays.asList("mangrove", "river", "wildlife"))
+                .items(Arrays.asList(
+                    item("Board the launch at Mongla", "Mongla ghat", "transport", sundarbansStart.withHour(8), sundarbansStart.withHour(9), 15000, "Package includes meals and forest permits"),
+                    item("Karamjal wildlife centre", "Karamjal", "sightseeing", sundarbansStart.withHour(11), sundarbansStart.withHour(13), 0, null),
+                    item("Dawn boat ride in the creeks", "Kotka", "activity", sundarbansStart.plusDays(1).withHour(5).withMinute(30), sundarbansStart.plusDays(1).withHour(8), 0, "Keep quiet; deer and kingfishers come to the banks"),
+                    item("Kotka beach walk", "Kotka", "activity", sundarbansStart.plusDays(1).withHour(15), sundarbansStart.plusDays(1).withHour(17), 0, null)))
                 .isPublic(true)
                 .createdAt(LocalDateTime.now().minusDays(3))
                 .build()
         );
-        
+
         itineraryRepository.saveAll(itineraries);
         log.info("Seeded {} itineraries", itineraries.size());
     }
 
+    private static ItineraryEntry.ItineraryItem item(String title, String location, String category,
+                                                     LocalDateTime start, LocalDateTime end, int cost, String notes) {
+        return ItineraryEntry.ItineraryItem.builder()
+            .title(title)
+            .location(location)
+            .category(category)
+            .startTime(start)
+            .endTime(end)
+            .estimatedCost(cost)
+            .currency("BDT")
+            .notes(notes)
+            .build();
+    }
+
     private void seedLocalGuides() {
         log.info("Seeding local guides...");
-        
+
         List<UserEntry> users = userRepository.findAll();
-        if (users.isEmpty()) {
-            log.warn("No users found. Cannot seed local guides.");
+        if (users.size() < 5) {
+            log.warn("Not enough users. Cannot seed local guides.");
             return;
         }
-        
+
         List<LocalGuideEntry> guides = Arrays.asList(
             LocalGuideEntry.builder()
                 .user(users.get(4))
-                .location("Tokyo, Japan")
-                .city("Tokyo")
-                .country("Japan")
-                .bio("Experience authentic Japanese cuisine with a local food expert")
-                .specialties(Arrays.asList("food", "culture", "history"))
-                .languages(Arrays.asList("English", "Japanese"))
-                .hourlyRate(java.math.BigDecimal.valueOf(50.0))
-                .currency("USD")
+                .location("Old Dhaka, Dhaka")
+                .city("Dhaka")
+                .country("Bangladesh")
+                .bio("Evening food walks from Nazira Bazar to Chawkbazar: biryani, bakarkhani, lassi and kebabs.")
+                .specialties(Arrays.asList("food", "history", "markets"))
+                .languages(Arrays.asList("Bangla", "English"))
+                .hourlyRate(java.math.BigDecimal.valueOf(800))
+                .currency("BDT")
                 .isAvailable(true)
-                .contactMethod("email")
-                .contactInfo("alex.chen@example.com")
+                .contactMethod("chat")
                 .createdAt(LocalDateTime.now().minusDays(2))
                 .build(),
-                
+
             LocalGuideEntry.builder()
                 .user(users.get(3))
-                .location("Paris, France")
-                .city("Paris")
-                .country("France")
-                .bio("Discover hidden art galleries and street art in Paris")
-                .specialties(Arrays.asList("art", "culture", "history"))
-                .languages(Arrays.asList("English", "French"))
-                .hourlyRate(java.math.BigDecimal.valueOf(35.0))
-                .currency("EUR")
+                .location("Sreemangal, Sylhet")
+                .city("Sreemangal")
+                .country("Bangladesh")
+                .bio("Tea estate and Lawachara forest walks, with tips on where to stay and eat.")
+                .specialties(Arrays.asList("nature", "tea", "birding"))
+                .languages(Arrays.asList("Bangla", "English", "Sylheti"))
+                .hourlyRate(java.math.BigDecimal.valueOf(600))
+                .currency("BDT")
                 .isAvailable(true)
-                .contactMethod("email")
-                .contactInfo("sarah.jones@example.com")
+                .contactMethod("chat")
                 .createdAt(LocalDateTime.now().minusDays(1))
                 .build()
         );
-        
+
         localGuideRepository.saveAll(guides);
         log.info("Seeded {} local guides", guides.size());
     }
 
     private void seedTravelBuddies() {
         log.info("Seeding travel buddies...");
-        
+
         List<UserEntry> users = userRepository.findAll();
-        if (users.isEmpty()) {
-            log.warn("No users found. Cannot seed travel buddies.");
+        if (users.size() < 3) {
+            log.warn("Not enough users. Cannot seed travel buddies.");
             return;
         }
-        
+
+        LocalDateTime now = LocalDateTime.now();
         List<TravelBuddyEntry> buddies = Arrays.asList(
             TravelBuddyEntry.builder()
                 .requester(users.get(2))
-                .destination("Nepal")
-                .destinationCountry("Nepal")
-                .destinationCity("Kathmandu")
-                .travelDate(LocalDateTime.now().plusDays(30))
-                .returnDate(LocalDateTime.now().plusDays(44))
-                .description("Planning a 2-week trek in the Himalayas. Looking for someone with similar fitness level and love for adventure!")
+                .destination("Sajek Valley, Rangamati")
+                .destinationCountry("Bangladesh")
+                .destinationCity("Sajek")
+                .travelDate(now.plusDays(30))
+                .returnDate(now.plusDays(32))
+                .description("Overnight bus to Khagrachari, jeep to Sajek, sunrise at Konglak. Looking for two or three people to share the jeep.")
                 .travelPurpose("adventure")
                 .status(TravelBuddyEntry.BuddyStatus.ACTIVE)
-                .interests(Arrays.asList("hiking", "mountains", "adventure", "nature"))
-                .budgetRange("$500-1000")
-                .createdAt(LocalDateTime.now().minusDays(1))
+                .interests(Arrays.asList("hills", "sunrise", "hiking"))
+                .budgetRange("BDT 6,000-8,000")
+                .createdAt(now.minusDays(1))
+                .expiresAt(now.plusDays(29))
                 .build(),
-                
+
             TravelBuddyEntry.builder()
                 .requester(users.get(0))
-                .destination("United States")
-                .destinationCountry("United States")
-                .destinationCity("New York")
-                .travelDate(LocalDateTime.now().plusDays(45))
-                .returnDate(LocalDateTime.now().plusDays(60))
-                .description("Planning a coast-to-coast road trip. Looking for travel companions to share costs and experiences!")
+                .destination("Saint Martin's Island")
+                .destinationCountry("Bangladesh")
+                .destinationCity("Saint Martin")
+                .travelDate(now.plusDays(45))
+                .returnDate(now.plusDays(48))
+                .description("Bus to Teknaf, ship to the island, one night at Chera Dwip. Happy to split a cottage.")
                 .travelPurpose("leisure")
                 .status(TravelBuddyEntry.BuddyStatus.ACTIVE)
-                .interests(Arrays.asList("road-trip", "sightseeing", "adventure", "photography"))
-                .budgetRange("$1000-2000")
-                .createdAt(LocalDateTime.now().minusHours(6))
+                .interests(Arrays.asList("beach", "seafood", "snorkelling"))
+                .budgetRange("BDT 10,000-14,000")
+                .createdAt(now.minusHours(6))
+                .expiresAt(now.plusDays(44))
                 .build()
         );
-        
+
         travelBuddyRepository.saveAll(buddies);
         log.info("Seeded {} travel buddies", buddies.size());
     }
