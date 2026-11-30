@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Regression tests for P2-11: admin endpoints never serialize the UserEntry entity. */
-@WebMvcTest(AdminController.class)
+@WebMvcTest(AdminUserController.class)
 @Import(org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration.class)
 class AdminUserPiiTest {
 

@@ -7,6 +7,7 @@ import org.adnan.travner.config.RateLimitDecision;
 import org.adnan.travner.config.RateLimiter;
 import org.adnan.travner.config.SpringSecurity;
 import org.adnan.travner.controller.AdminController;
+import org.adnan.travner.controller.AdminUserController;
 import org.adnan.travner.controller.CartController;
 import org.adnan.travner.controller.ChatController;
 import org.adnan.travner.controller.ItineraryController;
@@ -67,7 +68,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * with service mocks (see {@code ObjectLevelAuthzMatrixTest}).
  */
 @WebMvcTest(controllers = {
-        AdminController.class, CartController.class, ChatController.class,
+        AdminController.class, AdminUserController.class, CartController.class, ChatController.class,
         ItineraryController.class, MediaController.class, OrderController.class,
         UserController.class
 })
