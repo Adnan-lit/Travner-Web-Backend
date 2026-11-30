@@ -3,6 +3,7 @@ package org.adnan.travner.service;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
+import org.adnan.travner.config.AsyncConfig;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
@@ -34,7 +35,7 @@ public class EmailService {
         this.from = from;
     }
 
-    @Async
+    @Async(AsyncConfig.EMAIL_EXECUTOR)
     public void sendVerificationEmail(String to, String firstName, String link) {
         send(to, "Verify your Travner email",
                 greeting(firstName) + "Confirm this email address for your Travner account:",
@@ -42,7 +43,7 @@ public class EmailService {
                 "The link expires in 24 hours. If you didn't create a Travner account, ignore this email.");
     }
 
-    @Async
+    @Async(AsyncConfig.EMAIL_EXECUTOR)
     public void sendPasswordResetEmail(String to, String firstName, String link) {
         send(to, "Reset your Travner password",
                 greeting(firstName) + "We received a request to reset your Travner password.",
@@ -65,6 +66,7 @@ public class EmailService {
             helper.setSubject(subject);
             helper.setText(intro + "\n\n" + link + "\n\n" + footer, html(intro, action, link, footer));
             sender.send(message);
+            log.info("Sent \"{}\" email", subject);
         } catch (MessagingException | MailException e) {
             log.error("Failed to send \"{}\" email: {}", subject, e.getMessage());
         }
