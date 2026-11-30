@@ -266,6 +266,10 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
                 new Index().on("participantIds", Sort.Direction.ASC).on("lastMessageAt", Sort.Direction.DESC));
         ensureIndex(ORDERS, "orders_userId_orderedAt_idx", false,
                 new Index().on("userId", Sort.Direction.ASC).on("orderedAt", Sort.Direction.DESC));
+        // Duplicate wallet transaction ID lookup at checkout; sparse because COD orders have none
+        ensureIndex(ORDERS, "orders_payment_method_transactionId_idx", false,
+                new Index().on("paymentInfo.paymentMethod", Sort.Direction.ASC)
+                        .on("paymentInfo.transactionId", Sort.Direction.ASC).sparse());
         ensureIndex(ORDERS, "orders_itemsSellerId_status_idx", false,
                 new Index().on("items.sellerId", Sort.Direction.ASC).on("status", Sort.Direction.ASC));
         // Comment counts and top-level listing run per post on every feed page.

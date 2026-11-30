@@ -138,7 +138,7 @@ class ObjectLevelAuthzMatrixTest {
 
     @Test
     void confirmCash_deniedByOwnershipCheck_returnsGeneric403() throws Exception {
-        when(orderService.confirmCashOrder(eq(USER_A), anyString()))
+        when(orderService.confirmPayment(eq(USER_A), anyString()))
                 .thenThrow(new ForbiddenException(INTERNAL_REASON));
 
         mockMvc.perform(post("/api/market/orders/507f191e810c19729de860ea/confirm-cash")
@@ -150,7 +150,7 @@ class ObjectLevelAuthzMatrixTest {
 
     @Test
     void invalidOrderTransition_returns409WithoutLeakingInternalState() throws Exception {
-        when(orderService.confirmCashOrder(eq(USER_A), anyString()))
+        when(orderService.confirmPayment(eq(USER_A), anyString()))
                 .thenThrow(new InvalidOrderStateException("internal status detail"));
 
         mockMvc.perform(post("/api/market/orders/507f191e810c19729de860ea/confirm-cash")
@@ -161,7 +161,7 @@ class ObjectLevelAuthzMatrixTest {
 
     @Test
     void concurrentOrderModification_returns409() throws Exception {
-        when(orderService.confirmCashOrder(eq(USER_A), anyString()))
+        when(orderService.confirmPayment(eq(USER_A), anyString()))
                 .thenThrow(new OptimisticLockingFailureException("concurrent write"));
 
         mockMvc.perform(post("/api/market/orders/507f191e810c19729de860ea/confirm-cash")

@@ -196,11 +196,11 @@ public class OrderController {
 
 
     /**
-     * Confirm cash-on-delivery payment (seller/admin only). No gateway is
-     * integrated, and a buyer must never be able to mark an order as PAID.
+     * Confirm an order's payment: cash on delivery (seller or admin) or a verified wallet transfer
+     * (admin only). A buyer must never be able to mark an order as PAID.
      */
-    @PostMapping("/{orderId}/confirm-cash")
-    public ResponseEntity<ApiResponse<OrderDTO>> confirmCashOrder(
+    @PostMapping({"/{orderId}/confirm-payment", "/{orderId}/confirm-cash"})
+    public ResponseEntity<ApiResponse<OrderDTO>> confirmPayment(
             Authentication authentication,
             @ValidObjectId("orderId") String orderId) {
         try {
@@ -209,17 +209,46 @@ public class OrderController {
                         .body(ApiResponse.error("Authentication required"));
             }
 
-            OrderDTO order = orderService.confirmCashOrder(authentication.getName(), orderId);
-            return ResponseEntity.ok(ApiResponse.success("Cash payment confirmed", order));
+            OrderDTO order = orderService.confirmPayment(authentication.getName(), orderId);
+            return ResponseEntity.ok(ApiResponse.success("Payment confirmed", order));
         } catch (ForbiddenException | ResourceNotFoundException | IllegalArgumentException
                  | InvalidOrderStateException | OptimisticLockingFailureException e) {
             throw e;
         } catch (Exception e) {
-            log.error("Error confirming cash payment for order {} by user: {}",
+            log.error("Error confirming payment for order {} by user: {}",
                     orderId, authentication.getName(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponse.error("Failed to confirm cash payment"));
+                    .body(ApiResponse.error("Failed to confirm payment"));
         }
+    }
+
+    /** Admin: a wallet transfer could not be verified; the buyer sees the note and can resubmit. */
+    @PostMapping("/{orderId}/reject-payment")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<OrderDTO>> rejectPayment(
+            Authentication authentication,
+            @ValidObjectId("orderId") String orderId,
+            @RequestBody(required = false) PaymentReviewRequest body) {
+        OrderDTO order = orderService.rejectPayment(authentication.getName(), orderId,
+                body == null ? null : body.note());
+        return ResponseEntity.ok(ApiResponse.success("Payment marked as not received", order));
+    }
+
+    /** Buyer: correct the wallet number or transaction ID of an unpaid wallet order. */
+    @PutMapping("/{orderId}/payment")
+    public ResponseEntity<ApiResponse<OrderDTO>> resubmitPayment(
+            Authentication authentication,
+            @ValidObjectId("orderId") String orderId,
+            @RequestBody PaymentResubmitRequest body) {
+        OrderDTO order = orderService.resubmitPayment(authentication.getName(), orderId,
+                body.senderNumber(), body.transactionId());
+        return ResponseEntity.ok(ApiResponse.success("Payment details updated", order));
+    }
+
+    public record PaymentReviewRequest(String note) {
+    }
+
+    public record PaymentResubmitRequest(String senderNumber, String transactionId) {
     }
 
     /**

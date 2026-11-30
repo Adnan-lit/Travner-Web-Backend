@@ -40,6 +40,9 @@ public interface OrderRepository extends MongoRepository<OrderEntry, ObjectId> {
     long countByOrderedAtAfter(LocalDateTime date);
     List<OrderEntry> findByOrderedAtAfter(LocalDateTime date);
 
+    /** A wallet transaction ID can pay for one order only. */
+    boolean existsByPaymentInfoPaymentMethodAndPaymentInfoTransactionId(String paymentMethod, String transactionId);
+
     /** Orders whose payment has been received (COD collected or a manual transfer verified). */
     List<OrderEntry> findByPaymentInfoPaymentStatus(OrderEntry.PaymentStatus paymentStatus);
 }

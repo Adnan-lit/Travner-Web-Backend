@@ -76,5 +76,10 @@ public class OrderDTO {
         private String paymentMethod;
         private OrderEntry.PaymentStatus paymentStatus;
         private LocalDateTime paidAt;
+        private String accountNumber;
+        private String senderNumber;
+        private String transactionId;
+        private LocalDateTime reviewedAt;
+        private String reviewNote;
     }
 }

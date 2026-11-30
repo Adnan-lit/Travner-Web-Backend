@@ -94,6 +94,15 @@ public class OrderEntry {
         private String paymentMethod;
         private PaymentStatus paymentStatus;
         private LocalDateTime paidAt;
+        /** Wallet payments: the shop number the buyer was asked to pay, captured at checkout. */
+        private String accountNumber;
+        /** Wallet payments: the buyer's wallet number and the transaction ID they entered. */
+        private String senderNumber;
+        private String transactionId;
+        /** Who confirmed or rejected the payment, when, and why it was rejected. */
+        private String reviewedBy;
+        private LocalDateTime reviewedAt;
+        private String reviewNote;
     }
 
     public enum OrderStatus {

@@ -75,6 +75,7 @@ class DatabaseIndexInitializerIntegrationTest extends BaseIntegrationTest {
         assertIndex("chat_messages", "chat_messages_conversation_createdAt_idx");
         assertIndex("chat_conversations", "chat_conversations_participants_lastMessageAt_idx");
         assertIndex("orders", "orders_userId_orderedAt_idx");
+        assertIndex("orders", "orders_payment_method_transactionId_idx");
         assertIndex("orders", "orders_itemsSellerId_status_idx");
     }
 

@@ -8,13 +8,16 @@ import org.adnan.travner.util.IdentityNormalizer;
 import lombok.extern.slf4j.Slf4j;
 import org.adnan.travner.entry.UserEntry;
 import org.adnan.travner.service.AccountRecoveryService;
+import org.adnan.travner.service.PaymentOptions;
 import org.adnan.travner.service.UserService;
+import org.adnan.travner.dto.PaymentMethodDTO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -27,6 +30,15 @@ public class PublicController {
 
     @Autowired
     private AccountRecoveryService accountRecoveryService;
+
+    @Autowired
+    private PaymentOptions paymentOptions;
+
+    /** Payment methods offered at checkout, with the shop's receiving number for each wallet. */
+    @GetMapping("/payment-methods")
+    public ResponseEntity<ApiResponse<List<PaymentMethodDTO>>> paymentMethods() {
+        return ResponseEntity.ok(ApiResponse.success(paymentOptions.available()));
+    }
 
     /**
      * Register a new user

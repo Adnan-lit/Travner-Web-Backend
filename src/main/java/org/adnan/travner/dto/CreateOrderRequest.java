@@ -63,5 +63,9 @@ public class CreateOrderRequest {
     public static class PaymentInfoRequest {
         @NotBlank(message = "Payment method is required")
         private String paymentMethod;
+        /** Required for bKash, Rocket and Nagad: the buyer's wallet number. */
+        private String senderNumber;
+        /** Required for bKash, Rocket and Nagad: the transaction ID from the wallet app. */
+        private String transactionId;
     }
 }

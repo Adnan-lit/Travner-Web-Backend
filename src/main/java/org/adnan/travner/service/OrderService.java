@@ -8,6 +8,7 @@ import org.adnan.travner.dto.OrderDTO;
 import org.adnan.travner.entry.OrderEntry;
 import org.adnan.travner.exception.ForbiddenException;
 import org.adnan.travner.exception.InvalidOrderStateException;
+import org.adnan.travner.exception.ResourceNotFoundException;
 import org.adnan.travner.entry.UserEntry;
 import org.adnan.travner.repository.OrderRepository;
 import org.adnan.travner.repository.UserRepository;
@@ -63,6 +64,7 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final UserRepository userRepository;
     private final CartService cartService;
+    private final PaymentOptions paymentOptions;
 
     /**
      * Create order from cart
@@ -77,11 +79,16 @@ public class OrderService {
             throw new RuntimeException("User not found: " + username);
         }
 
-        // No gateway is integrated (D4); cash on delivery is the only accepted method.
-        if (request.getPaymentInfo() == null
-                || !CASH_ON_DELIVERY.equalsIgnoreCase(request.getPaymentInfo().getPaymentMethod())) {
-            throw new IllegalArgumentException("Only cash on delivery is supported");
+        // No gateway (D4): cash on delivery, or a manual wallet transfer that an admin verifies.
+        PaymentOptions.Method method = request.getPaymentInfo() == null ? null
+                : paymentOptions.enabled(request.getPaymentInfo().getPaymentMethod()).orElse(null);
+        if (method == null) {
+            throw new IllegalArgumentException("That payment method is not available");
         }
+        WalletTransfer transfer = method.isWallet()
+                ? validateTransfer(method, request.getPaymentInfo().getSenderNumber(),
+                        request.getPaymentInfo().getTransactionId())
+                : null;
 
         // Get cart
         CartDTO cart = cartService.getUserCart(username);
@@ -120,8 +127,11 @@ public class OrderService {
 
         // Create payment info
         OrderEntry.PaymentInfo paymentInfo = OrderEntry.PaymentInfo.builder()
-                .paymentMethod(request.getPaymentInfo().getPaymentMethod())
+                .paymentMethod(method.name())
                 .paymentStatus(OrderEntry.PaymentStatus.PENDING)
+                .accountNumber(paymentOptions.accountNumber(method))
+                .senderNumber(transfer == null ? null : transfer.senderNumber())
+                .transactionId(transfer == null ? null : transfer.transactionId())
                 .build();
 
         // Create order
@@ -307,13 +317,13 @@ public class OrderService {
     }
 
     /**
-     * Confirm cash-on-delivery payment. Only the seller of an item or an admin
-     * may confirm; a buyer can no longer mark their own order as PAID (D4).
-     * When a real gateway is integrated this becomes the webhook handler's job.
+     * Confirm that an order's payment was received. Cash on delivery may be confirmed by the seller of
+     * an item or an admin; a wallet transfer goes to the shop's number, so only an admin, who can see
+     * it in the wallet app, may confirm it. A buyer can never mark their own order as PAID (D4).
      */
     @Transactional
-    public OrderDTO confirmCashOrder(String username, String orderId) {
-        log.debug("Confirming cash payment for order {} by user: {}", orderId, username);
+    public OrderDTO confirmPayment(String username, String orderId) {
+        log.debug("Confirming payment for order {} by user: {}", orderId, username);
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
@@ -322,8 +332,12 @@ public class OrderService {
 
         OrderEntry order = orderRepository.findById(new org.bson.types.ObjectId(orderId))
                 .orElseThrow(() -> new RuntimeException("Order not found: " + orderId));
-        assertSellerOrAdmin(user, order, "confirm cash payment");
-        assertTransition(order.getStatus(), OrderEntry.OrderStatus.PAID, "confirm cash payment");
+        if (isWalletPayment(order)) {
+            assertAdmin(user, "confirm a mobile wallet payment for");
+        } else {
+            assertSellerOrAdmin(user, order, "confirm cash payment");
+        }
+        assertTransition(order.getStatus(), OrderEntry.OrderStatus.PAID, "confirm payment");
 
         LocalDateTime now = LocalDateTime.now();
         order.setStatus(OrderEntry.OrderStatus.PAID);
@@ -334,10 +348,114 @@ public class OrderService {
         }
         order.getPaymentInfo().setPaymentStatus(OrderEntry.PaymentStatus.COMPLETED);
         order.getPaymentInfo().setPaidAt(now);
+        order.getPaymentInfo().setReviewedBy(username);
+        order.getPaymentInfo().setReviewedAt(now);
+        order.getPaymentInfo().setReviewNote(null);
 
         orderRepository.save(order);
-        log.info("Cash payment confirmed for order {} by user: {}", orderId, username);
+        log.info("Payment confirmed for order {} by user: {}", orderId, username);
         return convertToDTO(order);
+    }
+
+    /**
+     * Admin: the wallet transfer could not be found or did not match. The order stays open so the
+     * buyer can correct the transaction ID; the note tells them what was wrong.
+     */
+    @Transactional
+    public OrderDTO rejectPayment(String username, String orderId, String note) {
+        UserEntry user = userRepository.findByuserName(username);
+        if (user == null) {
+            throw new RuntimeException("User not found: " + username);
+        }
+        assertAdmin(user, "reject a payment for");
+        OrderEntry order = orderRepository.findById(new org.bson.types.ObjectId(orderId))
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        if (!isWalletPayment(order)
+                || order.getPaymentInfo().getPaymentStatus() != OrderEntry.PaymentStatus.PENDING
+                || order.getStatus() != OrderEntry.OrderStatus.PENDING) {
+            throw new InvalidOrderStateException("Only a pending wallet payment can be rejected");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        String reason = note == null || note.isBlank() ? "We could not find this transaction" : note.trim();
+        order.getPaymentInfo().setPaymentStatus(OrderEntry.PaymentStatus.FAILED);
+        order.getPaymentInfo().setReviewedBy(username);
+        order.getPaymentInfo().setReviewedAt(now);
+        order.getPaymentInfo().setReviewNote(reason.length() > 200 ? reason.substring(0, 200) : reason);
+        order.setUpdatedAt(now);
+        orderRepository.save(order);
+        log.info("Wallet payment rejected for order {} by admin {}", orderId, username);
+        return convertToDTO(order);
+    }
+
+    /**
+     * Buyer: correct the wallet number or transaction ID of an unpaid order, for example after a
+     * rejection. The payment goes back to PENDING for an admin to check again.
+     */
+    @Transactional
+    public OrderDTO resubmitPayment(String username, String orderId, String senderNumber, String transactionId) {
+        OrderEntry order = orderRepository.findByIdAndUserId(new org.bson.types.ObjectId(orderId), username)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        if (!isWalletPayment(order)
+                || order.getStatus() != OrderEntry.OrderStatus.PENDING
+                || order.getPaymentInfo().getPaymentStatus() == OrderEntry.PaymentStatus.COMPLETED) {
+            throw new InvalidOrderStateException("Payment details can only be changed on an unpaid wallet order");
+        }
+        PaymentOptions.Method method = PaymentOptions.Method.valueOf(order.getPaymentInfo().getPaymentMethod());
+        boolean sameId = transactionId != null
+                && transactionId.trim().equalsIgnoreCase(order.getPaymentInfo().getTransactionId());
+        WalletTransfer transfer = sameId
+                ? new WalletTransfer(requireMobile(senderNumber), order.getPaymentInfo().getTransactionId())
+                : validateTransfer(method, senderNumber, transactionId);
+
+        order.getPaymentInfo().setSenderNumber(transfer.senderNumber());
+        order.getPaymentInfo().setTransactionId(transfer.transactionId());
+        order.getPaymentInfo().setPaymentStatus(OrderEntry.PaymentStatus.PENDING);
+        order.getPaymentInfo().setReviewNote(null);
+        order.setUpdatedAt(LocalDateTime.now());
+        orderRepository.save(order);
+        log.info("Buyer resubmitted wallet payment details for order {}", orderId);
+        return convertToDTO(order);
+    }
+
+    private record WalletTransfer(String senderNumber, String transactionId) {
+    }
+
+    private WalletTransfer validateTransfer(PaymentOptions.Method method, String senderNumber, String transactionId) {
+        String sender = requireMobile(senderNumber);
+        String trxId = PaymentOptions.normalizeTransactionId(transactionId);
+        if (trxId == null) {
+            throw new IllegalArgumentException("Enter the transaction ID from your " + method.label() + " app");
+        }
+        // One transfer pays for one order: stops a single TrxID being reused across orders.
+        if (orderRepository.existsByPaymentInfoPaymentMethodAndPaymentInfoTransactionId(method.name(), trxId)) {
+            throw new IllegalArgumentException("This transaction ID has already been used for another order");
+        }
+        return new WalletTransfer(sender, trxId);
+    }
+
+    private static String requireMobile(String raw) {
+        String number = PaymentOptions.normalizeMobile(raw);
+        if (number == null) {
+            throw new IllegalArgumentException("Enter the 11-digit mobile number you paid from, like 01712345678");
+        }
+        return number;
+    }
+
+    private static boolean isWalletPayment(OrderEntry order) {
+        if (order.getPaymentInfo() == null || order.getPaymentInfo().getPaymentMethod() == null) {
+            return false;
+        }
+        try {
+            return PaymentOptions.Method.valueOf(order.getPaymentInfo().getPaymentMethod()).isWallet();
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private static void assertAdmin(UserEntry user, String action) {
+        if (user.getRoles() == null || !user.getRoles().contains("ADMIN")) {
+            throw new ForbiddenException("Only an administrator can " + action + " this order");
+        }
     }
 
     /** Reuse the seller/admin rule for every post-payment seller action. */
@@ -441,6 +559,11 @@ public class OrderService {
                 .paymentMethod(paymentInfo.getPaymentMethod())
                 .paymentStatus(paymentInfo.getPaymentStatus())
                 .paidAt(paymentInfo.getPaidAt())
+                .accountNumber(paymentInfo.getAccountNumber())
+                .senderNumber(paymentInfo.getSenderNumber())
+                .transactionId(paymentInfo.getTransactionId())
+                .reviewedAt(paymentInfo.getReviewedAt())
+                .reviewNote(paymentInfo.getReviewNote())
                 .build();
     }
 }

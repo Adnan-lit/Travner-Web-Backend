@@ -43,6 +43,21 @@ app:
   mail:
     from: ${MAIL_FROM:Travner <no-reply@travner.local>}
 
+  # Marketplace payments. No gateway: cash on delivery, and manual mobile wallet
+  # transfers that an admin verifies. A wallet shows at checkout only when its
+  # receiving number is set. Account type PERSONAL = "Send Money", MERCHANT = "Payment".
+  payment:
+    cod-enabled: ${PAYMENT_COD_ENABLED:true}
+    bkash:
+      number: ${PAYMENT_BKASH_NUMBER:}
+      account-type: ${PAYMENT_BKASH_ACCOUNT_TYPE:PERSONAL}
+    rocket:
+      number: ${PAYMENT_ROCKET_NUMBER:}
+      account-type: ${PAYMENT_ROCKET_ACCOUNT_TYPE:PERSONAL}
+    nagad:
+      number: ${PAYMENT_NAGAD_NUMBER:}
+      account-type: ${PAYMENT_NAGAD_ACCOUNT_TYPE:PERSONAL}
+
   # JWT auth (decisions D1/D2). In prod set JWT_PRIVATE_KEY_PEM/JWT_PUBLIC_KEY_PEM
   # to stable keys; otherwise an ephemeral RSA key is generated per startup.
   jwt:

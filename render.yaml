@@ -33,6 +33,13 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
+      # Mobile wallet receiving numbers; a wallet is offered only when its number is set
+      - key: PAYMENT_BKASH_NUMBER
+        sync: false
+      - key: PAYMENT_ROCKET_NUMBER
+        sync: false
+      - key: PAYMENT_NAGAD_NUMBER
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
