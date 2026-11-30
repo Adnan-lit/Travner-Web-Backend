@@ -1,5 +1,7 @@
 package org.adnan.travner.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Getter;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -27,7 +29,11 @@ public class ItineraryDTO {
     private UserSummaryDTO author;
     private List<ItineraryItemDTO> items;
     private List<String> tags;
+    @JsonProperty("isPublic")
+    @Getter(onMethod_ = @JsonProperty("isPublic"))
     private boolean isPublic;
+    @JsonProperty("isTemplate")
+    @Getter(onMethod_ = @JsonProperty("isTemplate"))
     private boolean isTemplate;
     private Integer estimatedBudget;
     private String currency;

@@ -315,9 +315,12 @@ public class AdminController {
                 totalProducts = productService.getProductCount();
                 totalOrders = mongoTemplate.count(new Query(), "orders");
                 // Calculate total revenue from orders
-                List<org.adnan.travner.entry.OrderEntry> orders = mongoTemplate.findAll(org.adnan.travner.entry.OrderEntry.class);
+                // Same rule as AnalyticsService: only received payments count
+                List<org.adnan.travner.entry.OrderEntry> orders = mongoTemplate.find(
+                        new Query(org.springframework.data.mongodb.core.query.Criteria.where("paymentInfo.paymentStatus")
+                                .is(org.adnan.travner.entry.OrderEntry.PaymentStatus.COMPLETED.name())),
+                        org.adnan.travner.entry.OrderEntry.class);
                 totalRevenue = orders.stream()
-                    .filter(order -> "PAID".equals(order.getStatus().toString()))
                     .mapToDouble(order -> order.getTotalAmount().doubleValue())
                     .sum();
             } catch (Exception e) {

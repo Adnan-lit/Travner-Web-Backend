@@ -1,5 +1,7 @@
 package org.adnan.travner.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Getter;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -28,6 +30,8 @@ public class ChatMessageDTO {
     private String messageType; // TEXT, IMAGE, FILE
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    @JsonProperty("isEdited")
+    @Getter(onMethod_ = @JsonProperty("isEdited"))
     private boolean isEdited;
     private String replyToMessageId;
     private List<String> readBy; // List of user IDs who read this message

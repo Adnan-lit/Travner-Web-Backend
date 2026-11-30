@@ -1,5 +1,7 @@
 package org.adnan.travner.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Getter;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -42,8 +44,12 @@ public class ItineraryRequest {
     private List<ItineraryItemRequest> items;
     private List<String> tags;
     @Builder.Default
+    @JsonProperty("isPublic")
+    @Getter(onMethod_ = @JsonProperty("isPublic"))
     private boolean isPublic = true;
     @Builder.Default
+    @JsonProperty("isTemplate")
+    @Getter(onMethod_ = @JsonProperty("isTemplate"))
     private boolean isTemplate = false;
     private Integer estimatedBudget;
     @Builder.Default

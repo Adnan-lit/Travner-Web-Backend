@@ -1,5 +1,7 @@
 package org.adnan.travner.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Getter;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -29,6 +31,8 @@ public class LocalGuideDTO {
     private List<String> languages;
     private BigDecimal hourlyRate;
     private String currency;
+    @JsonProperty("isAvailable")
+    @Getter(onMethod_ = @JsonProperty("isAvailable"))
     private boolean isAvailable;
     private String availability;
     private String contactMethod;

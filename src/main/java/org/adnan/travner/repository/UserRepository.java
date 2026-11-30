@@ -13,7 +13,7 @@ public interface UserRepository extends MongoRepository<UserEntry, ObjectId> {
     
     UserEntry findByEmail(String email);
 
-    @Query("{'roles': 'ADMIN'}")
+    @Query(value = "{'roles': 'ADMIN'}", count = true)
     long countAdmins();
 
     void deleteByuserName(String userName);

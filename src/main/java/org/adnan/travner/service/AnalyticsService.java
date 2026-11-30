@@ -233,6 +233,8 @@ public class AnalyticsService {
         long totalOrders = orderRepository.countByOrderedAtAfter(startDate);
         double totalRevenue = orderRepository.findByOrderedAtAfter(startDate)
             .stream()
+            .filter(order -> order.getPaymentInfo() != null
+                    && order.getPaymentInfo().getPaymentStatus() == OrderEntry.PaymentStatus.COMPLETED)
             .mapToDouble(order -> order.getTotalAmount().doubleValue())
             .sum();
         
@@ -296,8 +298,9 @@ public class AnalyticsService {
         return userRepository.countByCreatedAtAfter(startOfMonth);
     }
 
+    /** Only money actually received counts; pending, failed and refunded payments do not. */
     private double getTotalRevenue() {
-        return orderRepository.findAll()
+        return orderRepository.findByPaymentInfoPaymentStatus(OrderEntry.PaymentStatus.COMPLETED)
             .stream()
             .mapToDouble(order -> order.getTotalAmount().doubleValue())
             .sum();

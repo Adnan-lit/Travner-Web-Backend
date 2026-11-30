@@ -39,5 +39,8 @@ public interface OrderRepository extends MongoRepository<OrderEntry, ObjectId> {
     long countByUserId(String userId);
     long countByOrderedAtAfter(LocalDateTime date);
     List<OrderEntry> findByOrderedAtAfter(LocalDateTime date);
+
+    /** Orders whose payment has been received (COD collected or a manual transfer verified). */
+    List<OrderEntry> findByPaymentInfoPaymentStatus(OrderEntry.PaymentStatus paymentStatus);
 }
 
