@@ -1,5 +1,6 @@
 package org.adnan.travner.service;
 
+import org.adnan.travner.util.SearchText;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.adnan.travner.dto.ProductDTO;
@@ -52,7 +53,7 @@ public class ProductService {
      * Search products by query
      */
     public Page<ProductDTO> searchProducts(String query, Pageable pageable) {
-        Page<ProductEntry> products = productRepository.searchProducts(query, pageable);
+        Page<ProductEntry> products = productRepository.searchProducts(SearchText.literal(query), pageable);
         return products.map(this::convertToDTO);
     }
 

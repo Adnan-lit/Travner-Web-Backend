@@ -1,5 +1,6 @@
 package org.adnan.travner.controller;
 
+import org.adnan.travner.util.SearchText;
 import org.adnan.travner.dto.TravelBuddyDTO;
 import org.adnan.travner.dto.TravelBuddyRequest;
 import org.adnan.travner.entry.TravelBuddyEntry;
@@ -68,7 +69,7 @@ public class TravelBuddyController {
             Page<TravelBuddyEntry> buddies;
             
             if (query != null && !query.trim().isEmpty()) {
-                buddies = travelBuddyRepository.searchBuddies(query, pageable);
+                buddies = travelBuddyRepository.searchBuddies(SearchText.literal(query), pageable);
             } else if (destination != null && !destination.trim().isEmpty()) {
                 buddies = travelBuddyRepository.findByDestinationContainingIgnoreCaseAndStatus(destination, TravelBuddyEntry.BuddyStatus.ACTIVE, pageable);
             } else if (interests != null && !interests.isEmpty()) {

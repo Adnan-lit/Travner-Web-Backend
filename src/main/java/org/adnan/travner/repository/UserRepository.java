@@ -18,7 +18,7 @@ public interface UserRepository extends MongoRepository<UserEntry, ObjectId> {
 
     void deleteByuserName(String userName);
 
-    @Query("{'$or': [{'userName': {'$regex': '?0', '$options': 'i'}}, {'firstName': {'$regex': '?0', '$options': 'i'}}, {'lastName': {'$regex': '?0', '$options': 'i'}}]}")
+    @Query("{'$or': [{'userName': {'$regex': ?0, '$options': 'i'}}, {'firstName': {'$regex': ?0, '$options': 'i'}}, {'lastName': {'$regex': ?0, '$options': 'i'}}]}")
     Page<UserEntry> searchUsers(String query, Pageable pageable);
     
     // Analytics methods

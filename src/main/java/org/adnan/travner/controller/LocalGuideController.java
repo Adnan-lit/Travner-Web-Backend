@@ -1,5 +1,6 @@
 package org.adnan.travner.controller;
 
+import org.adnan.travner.util.SearchText;
 import org.adnan.travner.dto.LocalGuideDTO;
 import org.adnan.travner.dto.LocalGuideRequest;
 import org.adnan.travner.entry.LocalGuideEntry;
@@ -69,7 +70,7 @@ public class LocalGuideController {
             Page<LocalGuideEntry> guides;
             
             if (query != null && !query.trim().isEmpty()) {
-                guides = localGuideRepository.searchGuides(query, pageable);
+                guides = localGuideRepository.searchGuides(SearchText.literal(query), pageable);
             } else if (location != null && !location.trim().isEmpty()) {
                 guides = localGuideRepository.findByLocationContainingIgnoreCaseAndIsAvailableTrue(location, pageable);
             } else if (languages != null && !languages.isEmpty()) {

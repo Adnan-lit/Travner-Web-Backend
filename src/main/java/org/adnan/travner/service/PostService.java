@@ -1,5 +1,6 @@
 package org.adnan.travner.service;
 
+import org.adnan.travner.util.SearchText;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.adnan.travner.dto.PostDTO;
@@ -106,7 +107,7 @@ public class PostService {
     }
 
     public Page<PostDTO> searchPosts(String query, Pageable pageable) {
-        return postRepository.searchPosts(query, pageable)
+        return postRepository.searchPosts(SearchText.literal(query), pageable)
                 .map(post -> {
                     long commentCount = commentRepository.countByPostId(post.getId());
                     return convertToDTO(post, commentCount);
@@ -114,7 +115,7 @@ public class PostService {
     }
 
     public Page<PostDTO> getPostsByLocation(String location, Pageable pageable) {
-        return postRepository.findByLocationContainingIgnoreCase(location, pageable)
+        return postRepository.findByLocationContainingIgnoreCase(SearchText.literal(location), pageable)
                 .map(post -> {
                     long commentCount = commentRepository.countByPostId(post.getId());
                     return convertToDTO(post, commentCount);

@@ -1,5 +1,6 @@
 package org.adnan.travner.service;
 
+import org.adnan.travner.util.SearchText;
 import lombok.extern.slf4j.Slf4j;
 import org.adnan.travner.dto.user.ProfileUpdateRequest;
 import org.adnan.travner.dto.user.UserStatsDTO;
@@ -166,7 +167,7 @@ public class UserService {
     }
 
     public List<UserEntry> searchUsers(String query) {
-        return userRepository.searchUsers(query, Pageable.unpaged()).getContent();
+        return userRepository.searchUsers(SearchText.literal(query), Pageable.unpaged()).getContent();
     }
 
     public boolean updateUserRoles(String username, List<String> roles) {
@@ -398,7 +399,7 @@ public class UserService {
      */
     public Page<UserSummaryDTO> searchUsers(String query, Pageable pageable) {
         try {
-            Page<UserEntry> users = userRepository.searchUsers(query, pageable);
+            Page<UserEntry> users = userRepository.searchUsers(SearchText.literal(query), pageable);
             return users.map(this::convertToUserSummaryDTO);
         } catch (RuntimeException e) {
             return Page.empty(pageable);

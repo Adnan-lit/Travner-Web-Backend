@@ -15,19 +15,19 @@ public interface PostRepository extends MongoRepository<PostEntry, ObjectId> {
 
     Page<PostEntry> findByAuthor_Id(ObjectId authorId, Pageable pageable);
 
-    @Query("{'tags': {$in: ?0}}")
+    @Query("{'tags': {$in: ?0}, 'published': true}")
     Page<PostEntry> findByTagsIn(List<String> tags, Pageable pageable);
 
     // Single method for finding published posts
     Page<PostEntry> findByPublishedTrue(Pageable pageable);
 
-    @Query("{'location': {$regex: ?0, $options: 'i'}}")
+    @Query("{'location': {$regex: ?0, $options: 'i'}, 'published': true}")
     Page<PostEntry> findByLocationContainingIgnoreCase(String location, Pageable pageable);
 
     @Query("{'title': {$regex: ?0, $options: 'i'}}")
     Page<PostEntry> findByTitleContainingIgnoreCase(String title, Pageable pageable);
 
-    @Query("{$or: [{'title': {$regex: ?0, $options: 'i'}}, {'content': {$regex: ?0, $options: 'i'}}, {'location': {$regex: ?0, $options: 'i'}}, {'tags': {$regex: ?0, $options: 'i'}}]}")
+    @Query("{$or: [{'title': {$regex: ?0, $options: 'i'}}, {'content': {$regex: ?0, $options: 'i'}}, {'location': {$regex: ?0, $options: 'i'}}, {'tags': {$regex: ?0, $options: 'i'}}], 'published': true}")
     Page<PostEntry> searchPosts(String searchTerm, Pageable pageable);
     
     // Analytics methods

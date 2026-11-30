@@ -1,5 +1,6 @@
 package org.adnan.travner.controller;
 
+import org.adnan.travner.util.SearchText;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.adnan.travner.dto.ApiResponse;
@@ -97,11 +98,12 @@ public class AdminController {
             
             // Add search filter
             if (search != null && !search.trim().isEmpty()) {
+                String literal = SearchText.literal(search);
                 query.addCriteria(new Criteria().orOperator(
-                    Criteria.where("userName").regex(search, "i"),
-                    Criteria.where("firstName").regex(search, "i"),
-                    Criteria.where("lastName").regex(search, "i"),
-                    Criteria.where("email").regex(search, "i")
+                    Criteria.where("userName").regex(literal, "i"),
+                    Criteria.where("firstName").regex(literal, "i"),
+                    Criteria.where("lastName").regex(literal, "i"),
+                    Criteria.where("email").regex(literal, "i")
                 ));
             }
 

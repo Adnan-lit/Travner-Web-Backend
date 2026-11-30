@@ -1,5 +1,6 @@
 package org.adnan.travner.service;
 
+import org.adnan.travner.util.SearchText;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.adnan.travner.dto.ItineraryDTO;
@@ -92,7 +93,7 @@ public class ItineraryService {
     }
 
     public Page<ItineraryDTO> searchItineraries(String query, Pageable pageable) {
-        return itineraryRepository.searchItineraries(query, pageable)
+        return itineraryRepository.searchItineraries(SearchText.literal(query), pageable)
                 .map(this::convertToDTO);
     }
 
