@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -75,12 +76,13 @@ public class TravelBuddyController {
             } else if (interests != null && !interests.isEmpty()) {
                 buddies = travelBuddyRepository.findByInterestsInAndStatus(interests, "ACTIVE", pageable);
             } else if (status != null) {
-                buddies = travelBuddyRepository.findByStatus(status, pageable);
+                buddies = travelBuddyRepository.findByStatus(status.toUpperCase(Locale.ROOT), pageable);
             } else {
                 buddies = travelBuddyRepository.findByStatus("ACTIVE", pageable);
             }
             
-            return ResponseEntity.ok(buddies.map(travelBuddyService::convertToDTO));
+            // Standard paged envelope ({success, data: [...], pagination}) like every other list endpoint.
+            return ResponseEntity.ok(org.adnan.travner.dto.ApiResponse.fromPage(buddies.map(travelBuddyService::convertToDTO)));
         } catch (Exception e) {
             return ExceptionResponses.from(e);
         }

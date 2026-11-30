@@ -39,7 +39,12 @@ public class TravelBuddyService {
      * Create a new travel buddy post
      */
     public TravelBuddyDTO createTravelBuddy(TravelBuddyRequest request, ObjectId userId) {
+        // Auditing is not enabled, so @CreatedDate stays null unless set here.
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        int expiryDays = request.getExpiryDays() != null && request.getExpiryDays() > 0 ? request.getExpiryDays() : 30;
         TravelBuddyEntry buddy = TravelBuddyEntry.builder()
+                .createdAt(now)
+                .expiresAt(now.plusDays(expiryDays))
                 .requester(new org.adnan.travner.entry.UserEntry())
                 .destination(request.getDestination())
                 .destinationCountry(request.getDestinationCountry())

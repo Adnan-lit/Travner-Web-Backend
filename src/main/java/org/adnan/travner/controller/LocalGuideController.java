@@ -87,7 +87,8 @@ public class LocalGuideController {
                 guides = localGuideRepository.findByIsAvailableTrueOrderByRatingDesc(pageable);
             }
             
-            return ResponseEntity.ok(guides.map(localGuideService::convertToDTO));
+            // Standard paged envelope ({success, data: [...], pagination}) like every other list endpoint.
+            return ResponseEntity.ok(org.adnan.travner.dto.ApiResponse.fromPage(guides.map(localGuideService::convertToDTO)));
         } catch (Exception e) {
             return ExceptionResponses.from(e);
         }
