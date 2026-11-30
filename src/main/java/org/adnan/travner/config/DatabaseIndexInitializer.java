@@ -55,6 +55,7 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
     private static final String CHAT_CONVERSATIONS = "chat_conversations";
     private static final String ORDERS = "orders";
     private static final String ACCOUNT_TOKENS = "account_tokens";
+    private static final String COMMENTS = "comments";
 
     private final MongoTemplate mongoTemplate;
 
@@ -267,6 +268,9 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
                 new Index().on("userId", Sort.Direction.ASC).on("orderedAt", Sort.Direction.DESC));
         ensureIndex(ORDERS, "orders_itemsSellerId_status_idx", false,
                 new Index().on("items.sellerId", Sort.Direction.ASC).on("status", Sort.Direction.ASC));
+        // Comment counts and top-level listing run per post on every feed page.
+        ensureIndex(COMMENTS, "comments_post_parent_idx", false,
+                new Index().on("postId", Sort.Direction.ASC).on("parentCommentId", Sort.Direction.ASC));
         ensureUniqueIndex(ACCOUNT_TOKENS, "account_tokens_tokenHash_unique", "tokenHash");
         ensureIndex(ACCOUNT_TOKENS, "account_tokens_user_purpose_idx", false,
                 new Index().on("userId", Sort.Direction.ASC).on("purpose", Sort.Direction.ASC));

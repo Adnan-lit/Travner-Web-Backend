@@ -66,6 +66,20 @@ public class PostController {
     }
 
     /**
+     * Trending published posts (public). Declared before /{id} for readability;
+     * Spring prefers the literal path either way.
+     */
+    @GetMapping("/trending")
+    public ResponseEntity<ApiResponse<List<PostDTO>>> getTrendingPosts(
+            @RequestParam(defaultValue = "7") int days,
+            @RequestParam(defaultValue = "5") int limit) {
+        if (days < 1 || days > 30 || limit < 1 || limit > 20) {
+            throw new IllegalArgumentException("days must be 1-30 and limit 1-20");
+        }
+        return ResponseEntity.ok(ApiResponse.success(postService.getTrendingPosts(days, limit)));
+    }
+
+    /**
      * Get a specific post by ID
      * 
      * @param id Post ID

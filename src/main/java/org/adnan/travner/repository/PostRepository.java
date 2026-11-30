@@ -37,4 +37,7 @@ public interface PostRepository extends MongoRepository<PostEntry, ObjectId> {
     List<PostEntry> findByCreatedAtAfter(LocalDateTime date);
     long countByCreatedAtAfter(LocalDateTime date);
     List<PostEntry> findTop10ByCreatedAtAfterOrderByUpvotesDesc(LocalDateTime date);
+
+    /** Candidate pool for trending ranking; served by posts_published_createdAt_idx. */
+    List<PostEntry> findTop200ByPublishedTrueAndCreatedAtAfterOrderByCreatedAtDesc(LocalDateTime date);
 }

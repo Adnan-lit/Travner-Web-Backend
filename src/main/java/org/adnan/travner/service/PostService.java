@@ -20,11 +20,20 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.dao.DuplicateKeyException;
 import org.adnan.travner.util.IdentityNormalizer;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.aggregation.Aggregation;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.bson.Document;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 
@@ -38,6 +47,7 @@ public class PostService {
     private final CommentRepository commentRepository;
     private final PostVoteRepository postVoteRepository;
     private final MediaRepository mediaRepository;
+    private final MongoTemplate mongoTemplate;
 
     @Transactional
     public PostDTO createPost(String username, PostRequest postRequest) {
@@ -83,6 +93,46 @@ public class PostService {
             long commentCount = commentRepository.countByPostId(post.getId());
             return convertToDTO(post, commentCount);
         });
+    }
+
+    /**
+     * Published posts from the last {@code days}, ranked by engagement with a
+     * time decay so fresh activity outranks old totals. Cached (30 min TTL).
+     */
+    @Cacheable(value = "trendingPosts", key = "#days + '_' + #limit")
+    public List<PostDTO> getTrendingPosts(int days, int limit) {
+        LocalDateTime now = LocalDateTime.now();
+        List<PostEntry> candidates =
+                postRepository.findTop200ByPublishedTrueAndCreatedAtAfterOrderByCreatedAtDesc(now.minusDays(days));
+        Map<ObjectId, Long> comments = commentCounts(candidates.stream().map(PostEntry::getId).toList());
+        return candidates.stream()
+                .sorted(Comparator.comparingDouble(
+                        (PostEntry post) -> trendingScore(post, comments.getOrDefault(post.getId(), 0L), now)).reversed())
+                .limit(limit)
+                .map(post -> convertToDTO(post, comments.getOrDefault(post.getId(), 0L)))
+                .toList();
+    }
+
+    /** (net votes + 2 x comments) / (age in hours + 2)^1.5, as in Hacker News-style ranking. */
+    static double trendingScore(PostEntry post, long comments, LocalDateTime now) {
+        double engagement = post.getUpvotes() - post.getDownvotes() + 2.0 * comments;
+        LocalDateTime createdAt = post.getCreatedAt() == null ? now : post.getCreatedAt();
+        double ageHours = Math.max(0, Duration.between(createdAt, now).toMinutes() / 60.0);
+        return engagement / Math.pow(ageHours + 2, 1.5);
+    }
+
+    /** Comment totals for many posts in one aggregation (comments live in their own collection). */
+    private Map<ObjectId, Long> commentCounts(List<ObjectId> postIds) {
+        Map<ObjectId, Long> counts = new HashMap<>();
+        if (postIds.isEmpty()) {
+            return counts;
+        }
+        Aggregation aggregation = Aggregation.newAggregation(
+                Aggregation.match(Criteria.where("postId").in(postIds)),
+                Aggregation.group("postId").count().as("count"));
+        mongoTemplate.aggregate(aggregation, "comments", Document.class).getMappedResults()
+                .forEach(row -> counts.put(row.getObjectId("_id"), ((Number) row.get("count")).longValue()));
+        return counts;
     }
 
     public Optional<PostDTO> getPostById(String id) {

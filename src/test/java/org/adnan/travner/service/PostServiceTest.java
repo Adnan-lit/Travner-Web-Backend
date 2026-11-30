@@ -44,6 +44,9 @@ class PostServiceTest {
     @Mock
     private MediaRepository mediaRepository;
 
+    @Mock
+    private org.springframework.data.mongodb.core.MongoTemplate mongoTemplate;
+
     @InjectMocks
     private PostService postService;
 
@@ -254,5 +257,45 @@ class PostServiceTest {
         // Then
         assertFalse(result.isPresent());
         verify(postRepository, times(1)).findById(any(ObjectId.class));
+    }
+
+    private PostEntry post(String title, int upvotes, LocalDateTime createdAt) {
+        return PostEntry.builder()
+                .id(new ObjectId())
+                .title(title)
+                .content("content")
+                .author(testUser)
+                .createdAt(createdAt)
+                .upvotes(upvotes)
+                .mediaUrls(new ArrayList<>())
+                .published(true)
+                .build();
+    }
+
+    @Test
+    void trendingRanksFreshEngagementAboveOldTotals() {
+        LocalDateTime now = LocalDateTime.now();
+        PostEntry oldPopular = post("old", 40, now.minusDays(6));
+        PostEntry freshActive = post("fresh", 6, now.minusHours(2));
+        PostEntry freshQuiet = post("quiet", 0, now.minusHours(1));
+        when(postRepository.findTop200ByPublishedTrueAndCreatedAtAfterOrderByCreatedAtDesc(any(LocalDateTime.class)))
+                .thenReturn(List.of(oldPopular, freshQuiet, freshActive));
+        when(mongoTemplate.aggregate(any(org.springframework.data.mongodb.core.aggregation.Aggregation.class),
+                eq("comments"), eq(org.bson.Document.class)))
+                .thenReturn(new org.springframework.data.mongodb.core.aggregation.AggregationResults<>(
+                        List.of(new org.bson.Document("_id", freshActive.getId()).append("count", 3)),
+                        new org.bson.Document()));
+
+        var trending = postService.getTrendingPosts(7, 2);
+
+        assertEquals(List.of("fresh", "old"), trending.stream().map(p -> p.getTitle()).toList());
+        assertEquals(3, trending.get(0).getCommentCount());
+    }
+
+    @Test
+    void trendingScoreToleratesMissingCommentsAndCreatedAt() {
+        PostEntry legacy = post("legacy", 3, null);
+
+        assertTrue(PostService.trendingScore(legacy, 0, LocalDateTime.now()) > 0);
     }
 }

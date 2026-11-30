@@ -437,6 +437,17 @@ public class AdminController {
                 new Query(Criteria.where("active").is(true)), 
                 UserEntry.class
             );
+            // createdAt is written with LocalDateTime.now() (server zone), so
+            // compare in the same zone. "This week" is a rolling 7 days.
+            java.time.LocalDateTime startOfToday = java.time.LocalDate.now().atStartOfDay();
+            long newUsersToday = mongoTemplate.count(
+                new Query(Criteria.where("createdAt").gte(startOfToday)),
+                UserEntry.class
+            );
+            long newUsersThisWeek = mongoTemplate.count(
+                new Query(Criteria.where("createdAt").gte(startOfToday.minusDays(6))),
+                UserEntry.class
+            );
             long totalPosts = postRepository.count();
             
             // Get product count if ProductService is available
@@ -451,6 +462,8 @@ public class AdminController {
             stats.put("totalUsers", totalUsers);
             stats.put("adminUsers", adminUsers);
             stats.put("activeUsers", activeUsers);
+            stats.put("newUsersToday", newUsersToday);
+            stats.put("newUsersThisWeek", newUsersThisWeek);
             stats.put("totalPosts", totalPosts);
             stats.put("totalProducts", totalProducts);
             
