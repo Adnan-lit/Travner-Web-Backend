@@ -7,24 +7,15 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-/**
- * DTO for user presence/activity status
- */
+/** Whether a user has an open chat connection, or when they were last connected. */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class UserPresenceDTO {
 
-    public enum Status {
-        ONLINE,
-        AWAY,
-        OFFLINE
-    }
-
     private String userId;
-    private String userName;
-    private Status status;
+    private boolean online;
+    /** Null while online, or when the user hasn't connected since the server started. */
     private Instant lastSeen;
-    private String currentConversationId; // If user is actively viewing a conversation
 }

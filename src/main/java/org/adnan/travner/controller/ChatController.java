@@ -6,9 +6,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.adnan.travner.dto.*;
 import org.adnan.travner.dto.chat.ChatAttachmentDTO;
+import org.adnan.travner.dto.chat.UserPresenceDTO;
 import org.adnan.travner.security.PrincipalIdentity;
 import org.adnan.travner.service.ChatAttachmentService;
 import org.adnan.travner.service.ChatService;
+import org.adnan.travner.service.PresenceService;
 import org.adnan.travner.util.RequestValidation;
 import org.adnan.travner.web.ValidObjectId;
 import org.springframework.core.io.Resource;
@@ -38,6 +40,7 @@ public class ChatController {
     private final ChatService chatService;
     private final ChatAttachmentService chatAttachmentService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final PresenceService presenceService;
 
     /**
      * Get user's conversations
@@ -62,6 +65,24 @@ public class ChatController {
                 .build();
         
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Online status of chat contacts. Ids the caller shares no active
+     * conversation with are silently left out, so presence can't be probed.
+     */
+    @GetMapping("/presence")
+    @Operation(summary = "Contacts' presence", description = "Online/last-seen for users you share a conversation with")
+    public ResponseEntity<ApiResponse<java.util.List<UserPresenceDTO>>> getPresence(
+            @RequestParam java.util.List<String> userIds,
+            Authentication authentication) {
+        String userId = PrincipalIdentity.requireUserId(authentication);
+        if (userIds.size() > 100) {
+            throw new IllegalArgumentException("At most 100 userIds per request");
+        }
+        java.util.Set<String> contacts = chatService.contactIds(userId);
+        java.util.List<String> visible = userIds.stream().filter(contacts::contains).toList();
+        return ResponseEntity.ok(ApiResponse.success(presenceService.presenceOf(visible)));
     }
 
     /**

@@ -94,6 +94,8 @@ class ObjectLevelAuthzMatrixTest {
     @MockBean
     private ChatAttachmentService chatAttachmentService;
     @MockBean
+    private org.adnan.travner.service.PresenceService presenceService;
+    @MockBean
     private org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate;
     @MockBean
     private ProductService productService;

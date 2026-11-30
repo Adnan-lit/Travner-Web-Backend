@@ -110,6 +110,8 @@ class EndpointAuthzMatrixTest {
     @MockBean
     private ChatAttachmentService chatAttachmentService;
     @MockBean
+    private org.adnan.travner.service.PresenceService presenceService;
+    @MockBean
     private org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate;
     @MockBean
     private ItineraryService itineraryService;
@@ -168,6 +170,7 @@ class EndpointAuthzMatrixTest {
     static Stream<Endpoint> userRoleEndpoints() {
         return Stream.of(
                 new Endpoint("GET /api/chat/conversations", HttpMethod.GET, "/api/chat/conversations", false),
+                new Endpoint("GET /api/chat/presence", HttpMethod.GET, "/api/chat/presence?userIds=u2", false),
                 new Endpoint("GET /api/users/search", HttpMethod.GET, "/api/users/search?q=alice", false),
                 new Endpoint("POST /api/media/upload", HttpMethod.POST, "/api/media/upload", true),
                 new Endpoint("POST /api/chat/upload", HttpMethod.POST, "/api/chat/upload", true),

@@ -168,6 +168,19 @@ public class ChatService {
     }
 
     /** Callable from REST and STOMP handlers before touching a conversation. */
+    /** Everyone who shares an active conversation with the user (excluding the user). */
+    public java.util.Set<String> contactIds(String userId) {
+        java.util.Set<String> contacts = new java.util.HashSet<>();
+        chatConversationRepository.findByParticipantIdsContainingAndIsActiveTrue(userId)
+                .forEach(conversation -> {
+                    if (conversation.getParticipantIds() != null) {
+                        contacts.addAll(conversation.getParticipantIds());
+                    }
+                });
+        contacts.remove(userId);
+        return contacts;
+    }
+
     public void assertParticipant(String conversationId, String userId) {
         assertParticipant(requireConversation(conversationId), userId);
     }
