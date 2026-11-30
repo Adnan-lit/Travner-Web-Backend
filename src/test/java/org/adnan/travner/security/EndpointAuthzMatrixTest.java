@@ -13,6 +13,7 @@ import org.adnan.travner.controller.ChatController;
 import org.adnan.travner.controller.ItineraryController;
 import org.adnan.travner.controller.MediaController;
 import org.adnan.travner.controller.OrderController;
+import org.adnan.travner.controller.PostController;
 import org.adnan.travner.controller.UserController;
 import org.adnan.travner.entry.UserEntry;
 import org.adnan.travner.service.CartService;
@@ -70,7 +71,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {
         AdminController.class, AdminUserController.class, CartController.class, ChatController.class,
         ItineraryController.class, MediaController.class, OrderController.class,
-        UserController.class
+        PostController.class, UserController.class
 })
 @AutoConfigureMockMvc(addFilters = true)
 @Import({SpringSecurity.class, JwtConfig.class, CorsConfig.class})
@@ -136,6 +137,8 @@ class EndpointAuthzMatrixTest {
         when(rateLimiter.allowLogin(anyString())).thenReturn(RateLimitDecision.permit());
         when(rateLimiter.allowRefresh(anyString())).thenReturn(RateLimitDecision.permit());
         when(clientAddressResolver.resolveClientIp(any())).thenReturn("127.0.0.1");
+        when(postService.getFollowingFeed(anyString(), any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
         when(mongoTemplate.count(any(Query.class), eq(UserEntry.class))).thenReturn(0L);
         when(mongoTemplate.find(any(Query.class), eq(UserEntry.class))).thenReturn(List.of());
         when(orderService.getAllOrders()).thenReturn(List.of());
@@ -172,6 +175,7 @@ class EndpointAuthzMatrixTest {
         return Stream.of(
                 new Endpoint("GET /api/chat/conversations", HttpMethod.GET, "/api/chat/conversations", false),
                 new Endpoint("GET /api/chat/presence", HttpMethod.GET, "/api/chat/presence?userIds=u2", false),
+                new Endpoint("GET /api/posts/feed", HttpMethod.GET, "/api/posts/feed", false),
                 new Endpoint("GET /api/users/search", HttpMethod.GET, "/api/users/search?q=alice", false),
                 new Endpoint("POST /api/media/upload", HttpMethod.POST, "/api/media/upload", true),
                 new Endpoint("POST /api/chat/upload", HttpMethod.POST, "/api/chat/upload", true),

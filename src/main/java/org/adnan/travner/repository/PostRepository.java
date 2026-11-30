@@ -21,6 +21,13 @@ public interface PostRepository extends MongoRepository<PostEntry, ObjectId> {
     // Single method for finding published posts
     Page<PostEntry> findByPublishedTrue(Pageable pageable);
 
+    /**
+     * Following feed: published posts by any of these authors. Explicit query because author is a
+     * DBRef and Spring Data doesn't translate a derived Author_IdIn to author.$id (equality works).
+     */
+    @Query("{'author.$id': {$in: ?0}, 'published': true}")
+    Page<PostEntry> findPublishedByAuthorIds(java.util.Collection<ObjectId> authorIds, Pageable pageable);
+
     @Query("{'location': {$regex: ?0, $options: 'i'}, 'published': true}")
     Page<PostEntry> findByLocationContainingIgnoreCase(String location, Pageable pageable);
 

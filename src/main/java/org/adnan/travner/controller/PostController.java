@@ -65,6 +65,17 @@ public class PostController {
         }
     }
 
+    /** Posts from people the caller follows (signed-in only; see SpringSecurity). */
+    @GetMapping("/feed")
+    public ResponseEntity<ApiResponse<List<PostDTO>>> getFollowingFeed(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            org.springframework.security.core.Authentication authentication) {
+        String userId = org.adnan.travner.security.PrincipalIdentity.requireUserId(authentication);
+        Pageable pageable = RequestValidation.pageable(page, size, "createdAt", "desc", SORT_FIELDS, "createdAt");
+        return ResponseEntity.ok(ApiResponse.fromPage(postService.getFollowingFeed(userId, pageable)));
+    }
+
     /**
      * Trending published posts (public). Declared before /{id} for readability;
      * Spring prefers the literal path either way.

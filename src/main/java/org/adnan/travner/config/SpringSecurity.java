@@ -52,6 +52,8 @@ public class SpringSecurity {
                         .requestMatchers("/ws/**").permitAll()
 
                         // Public content access (read-only) - GET requests only
+                        // Personal feed: must precede the public GET /api/posts/** rule (first match wins).
+                        .requestMatchers(HttpMethod.GET, "/api/posts/feed").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/", "/api/posts/**").permitAll()
                         // Align with implemented CommentController path
                         .requestMatchers(HttpMethod.GET, "/api/posts/*/comments/**").permitAll()

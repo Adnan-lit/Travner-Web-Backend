@@ -48,6 +48,7 @@ public class PostService {
     private final PostVoteRepository postVoteRepository;
     private final MediaRepository mediaRepository;
     private final MongoTemplate mongoTemplate;
+    private final org.adnan.travner.repository.FollowRepository followRepository;
 
     @Transactional
     public PostDTO createPost(String username, PostRequest postRequest) {
@@ -119,6 +120,19 @@ public class PostService {
         LocalDateTime createdAt = post.getCreatedAt() == null ? now : post.getCreatedAt();
         double ageHours = Math.max(0, Duration.between(createdAt, now).toMinutes() / 60.0);
         return engagement / Math.pow(ageHours + 2, 1.5);
+    }
+
+    /** Published posts from the people the user follows, newest first by the caller's pageable. */
+    public Page<PostDTO> getFollowingFeed(String userId, Pageable pageable) {
+        List<ObjectId> following = followRepository.findByFollowerId(new ObjectId(userId)).stream()
+                .map(org.adnan.travner.entry.FollowEntry::getFollowingId)
+                .toList();
+        if (following.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        Page<PostEntry> posts = postRepository.findPublishedByAuthorIds(following, pageable);
+        Map<ObjectId, Long> comments = commentCounts(posts.getContent().stream().map(PostEntry::getId).toList());
+        return posts.map(post -> convertToDTO(post, comments.getOrDefault(post.getId(), 0L)));
     }
 
     /** Comment totals for many posts in one aggregation (comments live in their own collection). */

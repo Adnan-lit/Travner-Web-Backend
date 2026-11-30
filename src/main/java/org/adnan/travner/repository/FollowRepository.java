@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -29,6 +30,7 @@ public interface FollowRepository extends MongoRepository<FollowEntry, ObjectId>
      * Get all users that the specified user follows
      */
     Page<FollowEntry> findByFollowerId(ObjectId followerId, Pageable pageable);
+    List<FollowEntry> findByFollowerId(ObjectId followerId);
 
     /**
      * Get all users that follow the specified user
