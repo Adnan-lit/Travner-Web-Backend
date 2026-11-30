@@ -20,9 +20,6 @@ app:
     refresh-token-ttl-days: 7
     refresh-cookie-name: travner_refresh
 
-  upload:
-    dir: ${java.io.tmpdir}/travner-test-uploads
-
   # CORS Configuration for tests
   cors:
     allowed-origins: "*"
@@ -30,16 +27,8 @@ app:
     allowed-headers: "*"
     allow-credentials: false
 
-  # Chat Configuration
-  chat:
-    message:
-      max-length: 4000
-      max-attachments: 5
-    rate-limit:
-      messages-per-minute: 60
-      typing-cooldown-seconds: 2
-    broker:
-      type: simple
+  websocket:
+    allowed-origins: http://localhost:4200
 
 # Actuator configuration for tests
 management:
