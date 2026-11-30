@@ -43,6 +43,7 @@ import java.util.List;
 public class UserController {
 
     private final UserService userService;
+    private final org.adnan.travner.service.MediaService mediaService;
 
     /**
      * Search users by name, username, or email
@@ -307,9 +308,25 @@ public class UserController {
             @RequestParam("image") MultipartFile image,
             Authentication authentication) {
 
-        log.debug("Uploading profile image for user: {}", authentication.getName());
+        String username = authentication.getName();
+        // MediaService checks the file's real type from its bytes and stores it in GridFS
+        org.adnan.travner.dto.MediaDTO media = mediaService.uploadMedia(image, username, "profile", null);
+        if (media.getContentType() == null || !media.getContentType().startsWith("image/")) {
+            mediaService.deleteMedia(media.getId(), username);
+            throw new IllegalArgumentException("Profile photo must be an image (JPEG, PNG, WebP or GIF)");
+        }
 
-        ImageUploadResponse result = new ImageUploadResponse("placeholder-url"); // Placeholder
+        String previous = userService.setProfileImage(username, media.getDownloadUrl());
+        // Drop the replaced photo if it was one we stored; failure here only leaves an orphan file
+        if (previous != null && previous.startsWith("/api/media/")) {
+            try {
+                mediaService.deleteMedia(previous.substring("/api/media/".length()), username);
+            } catch (RuntimeException e) {
+                log.warn("Could not delete previous profile photo: {}", e.getMessage());
+            }
+        }
+
+        ImageUploadResponse result = new ImageUploadResponse(media.getDownloadUrl());
 
         ApiResponse<ImageUploadResponse> response = ApiResponse.<ImageUploadResponse>builder()
                 .success(true)

@@ -19,4 +19,8 @@ public class AuthUser {
     private List<String> roles;
     /** Null when unknown (e.g. built from a JWT principal without a DB read). */
     private Boolean emailVerified;
+    /** Display details so the client can show the user's name and photo straight after sign-in. */
+    private String firstName;
+    private String lastName;
+    private String profileImageUrl;
 }

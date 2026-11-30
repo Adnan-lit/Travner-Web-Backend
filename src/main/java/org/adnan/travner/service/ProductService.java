@@ -332,11 +332,8 @@ public class ProductService {
      * Convert ProductEntry to ProductDTO
      */
     private ProductDTO convertToDTO(ProductEntry product) {
-        // Handle null or empty images - provide placeholder
-        List<String> images = product.getImages();
-        if (images == null || images.isEmpty()) {
-            images = List.of("https://via.placeholder.com/400x300/CCCCCC/666666?text=No+Media");
-        }
+        // No photo stays an empty list; the client draws its own placeholder
+        List<String> images = product.getImages() == null ? List.of() : product.getImages();
         
         return ProductDTO.builder()
                 .id(product.getId().toString())

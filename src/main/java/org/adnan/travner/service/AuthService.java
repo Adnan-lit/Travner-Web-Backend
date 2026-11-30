@@ -127,6 +127,9 @@ public class AuthService {
                         .email(user.getEmail())
                         .roles(user.getRoles())
                         .emailVerified(user.isEmailVerified())
+                        .firstName(user.getFirstName())
+                        .lastName(user.getLastName())
+                        .profileImageUrl(user.getProfileImageUrl())
                         .build())
                 .build();
     }

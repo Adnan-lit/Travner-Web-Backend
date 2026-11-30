@@ -594,6 +594,18 @@ public class UserService {
      * Update user profile
      */
     @Transactional
+    /** Points the user's photo at a stored image; returns the URL it replaced, if any. */
+    public String setProfileImage(String username, String imageUrl) {
+        UserEntry user = userRepository.findByuserName(username);
+        if (user == null) {
+            throw new org.adnan.travner.exception.ResourceNotFoundException("User not found");
+        }
+        String previous = user.getProfileImageUrl();
+        user.setProfileImageUrl(imageUrl);
+        userRepository.save(user);
+        return previous;
+    }
+
     public UserDetailDTO updateProfile(String username, ProfileUpdateRequest profileData) {
         try {
             UserEntry user = getByUsername(username);

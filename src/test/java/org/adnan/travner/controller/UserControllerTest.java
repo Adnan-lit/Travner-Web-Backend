@@ -27,6 +27,9 @@ class UserControllerTest {
     @Mock
     private UserService userService;
 
+    @Mock
+    private org.adnan.travner.service.MediaService mediaService;
+
     @InjectMocks
     private UserController userController;
 
@@ -122,5 +125,33 @@ class UserControllerTest {
                 testUser.getId().toHexString(), "testuser", null, "test@example.com",
                 List.of("USER"), true);
         return new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
+    }
+
+    @Test
+    void profilePhotoIsStoredAndTheOldOneRemoved() {
+        Authentication auth = new UsernamePasswordAuthenticationToken("testuser", null, List.of());
+        org.springframework.mock.web.MockMultipartFile file =
+                new org.springframework.mock.web.MockMultipartFile("image", "me.png", "image/png", new byte[] {1});
+        when(mediaService.uploadMedia(file, "testuser", "profile", null)).thenReturn(org.adnan.travner.dto.MediaDTO.builder()
+                .id("new1").contentType("image/png").downloadUrl("/api/media/new1").build());
+        when(userService.setProfileImage("testuser", "/api/media/new1")).thenReturn("/api/media/old1");
+
+        var response = userController.uploadProfileImage(file, auth);
+
+        assertEquals("/api/media/new1", response.getBody().getData().getImageUrl());
+        verify(mediaService).deleteMedia("old1", "testuser");
+    }
+
+    @Test
+    void nonImageUploadIsRemovedAndRejected() {
+        Authentication auth = new UsernamePasswordAuthenticationToken("testuser", null, List.of());
+        org.springframework.mock.web.MockMultipartFile file =
+                new org.springframework.mock.web.MockMultipartFile("image", "clip.mp4", "video/mp4", new byte[] {1});
+        when(mediaService.uploadMedia(file, "testuser", "profile", null)).thenReturn(org.adnan.travner.dto.MediaDTO.builder()
+                .id("vid1").contentType("video/mp4").downloadUrl("/api/media/vid1").build());
+
+        assertThrows(IllegalArgumentException.class, () -> userController.uploadProfileImage(file, auth));
+        verify(mediaService).deleteMedia("vid1", "testuser");
+        org.mockito.Mockito.verify(userService, org.mockito.Mockito.never()).setProfileImage(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 }
