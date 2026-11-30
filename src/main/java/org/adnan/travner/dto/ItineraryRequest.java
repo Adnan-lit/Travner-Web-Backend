@@ -53,7 +53,7 @@ public class ItineraryRequest {
     private boolean isTemplate = false;
     private Integer estimatedBudget;
     @Builder.Default
-    private String currency = "USD";
+    private String currency = "BDT";
 
     @Data
     @Builder

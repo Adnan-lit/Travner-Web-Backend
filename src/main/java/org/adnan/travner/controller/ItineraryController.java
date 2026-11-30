@@ -60,9 +60,10 @@ public class ItineraryController {
      * Get itinerary by ID
      */
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<ItineraryDTO>> getItineraryById(@ValidObjectId("id") String id) {
+    public ResponseEntity<ApiResponse<ItineraryDTO>> getItineraryById(@ValidObjectId("id") String id,
+                                                                      Authentication authentication) {
         try {
-            Optional<ItineraryDTO> itinerary = itineraryService.getItineraryById(id);
+            Optional<ItineraryDTO> itinerary = itineraryService.getItineraryById(id, viewer(authentication));
             if (itinerary.isPresent()) {
                 return ResponseEntity.ok(ApiResponse.success(itinerary.get()));
             } else {
@@ -100,12 +101,13 @@ public class ItineraryController {
     public ResponseEntity<ApiResponse<List<ItineraryDTO>>> getItinerariesByUser(
             @PathVariable String username,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            Authentication authentication) {
 
         Pageable pageable = RequestValidation.pageable(page, size);
 
         try {
-            Page<ItineraryDTO> itineraries = itineraryService.getItinerariesByUser(username, pageable);
+            Page<ItineraryDTO> itineraries = itineraryService.getItinerariesByUser(username, viewer(authentication), pageable);
             return ResponseEntity.ok(ApiResponse.fromPage(itineraries));
         } catch (Exception e) {
             return ExceptionResponses.from(e);
@@ -252,5 +254,12 @@ public class ItineraryController {
         } catch (RuntimeException e) {
             return ExceptionResponses.from(e);
         }
+    }
+
+    /** Signed-in username, or null for anonymous visitors (GETs here are public). */
+    private static String viewer(Authentication authentication) {
+        return authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof org.springframework.security.authentication.AnonymousAuthenticationToken
+                ? null : authentication.getName();
     }
 }

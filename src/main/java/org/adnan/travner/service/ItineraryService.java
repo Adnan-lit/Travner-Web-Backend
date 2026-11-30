@@ -1,5 +1,6 @@
 package org.adnan.travner.service;
 
+import org.adnan.travner.exception.ResourceNotFoundException;
 import org.adnan.travner.util.SearchText;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -83,13 +84,18 @@ public class ItineraryService {
                 .map(this::convertToDTO);
     }
 
-    public Page<ItineraryDTO> getItinerariesByUser(String username, Pageable pageable) {
-        UserEntry user = userRepository.findByuserName(IdentityNormalizer.normalizeUsername(username));
+    /** A user's itineraries: all of them for the user themselves, only public ones for anyone else. */
+    public Page<ItineraryDTO> getItinerariesByUser(String username, String viewerUsername, Pageable pageable) {
+        String normalized = IdentityNormalizer.normalizeUsername(username);
+        UserEntry user = userRepository.findByuserName(normalized);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
-        return itineraryRepository.findByAuthor_Id(user.getId(), pageable)
-                .map(this::convertToDTO);
+        boolean self = viewerUsername != null && normalized.equals(IdentityNormalizer.normalizeUsername(viewerUsername));
+        Page<ItineraryEntry> page = self
+                ? itineraryRepository.findByAuthor_Id(user.getId(), pageable)
+                : itineraryRepository.findByAuthor_IdAndIsPublicTrue(user.getId(), pageable);
+        return page.map(this::convertToDTO);
     }
 
     public Page<ItineraryDTO> searchItineraries(String query, Pageable pageable) {
@@ -112,9 +118,17 @@ public class ItineraryService {
                 .map(this::convertToDTO);
     }
 
-    public Optional<ItineraryDTO> getItineraryById(String id) {
+    /** A private itinerary is visible only to its author; to anyone else it does not exist. */
+    public Optional<ItineraryDTO> getItineraryById(String id, String viewerUsername) {
         return itineraryRepository.findById(new ObjectId(id))
+                .filter(itinerary -> itinerary.isPublic() || isAuthor(itinerary, viewerUsername))
                 .map(this::convertToDTO);
+    }
+
+    private static boolean isAuthor(ItineraryEntry itinerary, String viewerUsername) {
+        return viewerUsername != null && itinerary.getAuthor() != null
+                && itinerary.getAuthor().getUserName() != null
+                && itinerary.getAuthor().getUserName().equals(IdentityNormalizer.normalizeUsername(viewerUsername));
     }
 
     @Transactional

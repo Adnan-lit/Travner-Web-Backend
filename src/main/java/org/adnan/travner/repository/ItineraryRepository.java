@@ -22,6 +22,8 @@ public interface ItineraryRepository extends MongoRepository<ItineraryEntry, Obj
     
     // Find itineraries by author
     Page<ItineraryEntry> findByAuthor_Id(ObjectId authorId, Pageable pageable);
+
+    Page<ItineraryEntry> findByAuthor_IdAndIsPublicTrue(ObjectId authorId, Pageable pageable);
     
     // Find public itineraries by tags
     Page<ItineraryEntry> findByTagsInAndIsPublicTrue(List<String> tags, Pageable pageable);
