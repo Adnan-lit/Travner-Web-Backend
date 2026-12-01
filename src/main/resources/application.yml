@@ -43,6 +43,13 @@ app:
   mail:
     from: ${MAIL_FROM:Travner <no-reply@travner.local>}
 
+  # Demo content (see DataSeeder): five demo travellers with posts, trips,
+  # guides, products and chats, seeded once. Accounts sign in with
+  # DEMO_CONTENT_PASSWORD; blank gives them a random, unknown password.
+  demo-content:
+    enabled: ${DEMO_CONTENT_ENABLED:true}
+    password: ${DEMO_CONTENT_PASSWORD:password123}
+
   # File storage. With CLOUDINARY_URL set (cloudinary://<key>:<secret>@<cloud>,
   # from the Cloudinary console's API Keys page) uploads go to Cloudinary;
   # without it they fall back to MongoDB GridFS.

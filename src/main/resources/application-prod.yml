@@ -28,6 +28,13 @@ server:
     context-path: /
 
 app:
+  # Demo content is opt-in in production. Set DEMO_CONTENT_ENABLED=true once to
+  # fill an empty site; demo accounts get random passwords unless
+  # DEMO_CONTENT_PASSWORD is set.
+  demo-content:
+    enabled: ${DEMO_CONTENT_ENABLED:false}
+    password: ${DEMO_CONTENT_PASSWORD:}
+
   # Emailed verification/reset links point here.
   frontend-url: ${FRONTEND_URL:https://travner.vercel.app}
 

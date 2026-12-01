@@ -33,6 +33,9 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
+      # Set to true once to fill an empty site with demo content
+      - key: DEMO_CONTENT_ENABLED
+        value: "false"
       # cloudinary://<api_key>:<api_secret>@<cloud_name>; unset falls back to GridFS
       - key: CLOUDINARY_URL
         sync: false
