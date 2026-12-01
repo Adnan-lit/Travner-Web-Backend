@@ -32,6 +32,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -57,8 +58,11 @@ public class MediaService {
     @Autowired
     private GridFsOperations gridFsOperations;
 
+    @Autowired
+    private CloudinaryStorage cloudinaryStorage;
+
     /**
-     * Upload a media file to GridFS with type-specific handling
+     * Upload an image to Cloudinary (or GridFS when Cloudinary is not configured)
      */
     @Transactional
     public MediaDTO uploadMedia(MultipartFile file, String username, String type, String entityId) {
@@ -95,19 +99,32 @@ public class MediaService {
         metadata.put("originalFilename", originalFilename);
         metadata.put("uploadedAt", LocalDateTime.now().toString());
 
+        ObjectId mediaId = new ObjectId();
         ObjectId gridFsId = null;
+        CloudinaryStorage.StoredObject cloudObject = null;
         MediaEntry savedMedia = null;
         try {
-            gridFsId = gridFsTemplate.store(
-                    new ByteArrayInputStream(validated.bytes()), uniqueFilename, validated.contentType(), metadata);
+            String mediaUrl;
+            if (cloudinaryStorage.isEnabled()) {
+                // The media ID is the public ID, so URLs stay traceable to their DB row.
+                cloudObject = cloudinaryStorage.uploadPublicImage(validated.bytes(), storageArea(type), mediaId.toHexString());
+                mediaUrl = cloudObject.url();
+            } else {
+                gridFsId = gridFsTemplate.store(
+                        new ByteArrayInputStream(validated.bytes()), uniqueFilename, validated.contentType(), metadata);
+                mediaUrl = "/api/media/" + mediaId;
+            }
 
             savedMedia = mediaRepository.save(MediaEntry.builder()
+                    .id(mediaId)
                     .filename(uniqueFilename)
                     .originalFilename(originalFilename)
                     .contentType(validated.contentType())
                     .size((long) validated.bytes().length)
                     .uploadedBy(user.getId().toString())
-                    .gridFsId(gridFsId.toString())
+                    .gridFsId(gridFsId == null ? null : gridFsId.toString())
+                    .cloudPublicId(cloudObject == null ? null : cloudObject.publicId())
+                    .url(mediaUrl)
                     .type(type)
                     .entityId(entityId)
                     .uploadedAt(LocalDateTime.now())
@@ -115,35 +132,54 @@ public class MediaService {
 
             // Single, idempotent association point (P2-04). The same URL is stored
             // on the entity and returned to the client.
-            String mediaUrl = "/api/media/" + savedMedia.getId();
             if ("post".equals(type) && entityId != null) {
                 associateWithPost(savedMedia, entityId, mediaUrl);
             } else if ("product".equals(type) && entityId != null) {
                 associateWithProduct(savedMedia, entityId, mediaUrl);
             }
 
-            return MediaDTO.builder()
-                    .id(savedMedia.getId().toString())
-                    .filename(savedMedia.getFilename())
-                    .originalFilename(savedMedia.getOriginalFilename())
-                    .contentType(savedMedia.getContentType())
-                    .size(savedMedia.getSize())
-                    .uploadedBy(savedMedia.getUploadedBy())
-                    .type(savedMedia.getType())
-                    .entityId(savedMedia.getEntityId())
-                    .uploadedAt(savedMedia.getUploadedAt())
-                    .downloadUrl(mediaUrl)
-                    .gridFsId(savedMedia.getGridFsId())
-                    .build();
+            return convertToDTO(savedMedia);
         } catch (RuntimeException e) {
-            // Never leave an unreferenced GridFS object or DB row on a failed association.
+            // Never leave an unreferenced stored object or DB row on a failed association.
             if (gridFsId != null) {
                 gridFsTemplate.delete(new Query(Criteria.where("_id").is(gridFsId)));
+            }
+            if (cloudObject != null) {
+                deleteCloudObjectQuietly(cloudObject.publicId());
             }
             if (savedMedia != null && savedMedia.getId() != null) {
                 mediaRepository.delete(savedMedia);
             }
             throw e;
+        }
+    }
+
+    /** Cloudinary sub-folder per upload kind; anything unexpected goes to "other". */
+    private static String storageArea(String type) {
+        return type != null && type.matches("[a-z]{1,20}") ? type : "other";
+    }
+
+    private void deleteCloudObjectQuietly(String publicId) {
+        try {
+            cloudinaryStorage.delete(publicId, "image", "upload");
+        } catch (RuntimeException cleanupFailure) {
+            log.warn("Could not remove Cloudinary object {} after a failed upload: {}", publicId, cleanupFailure.getMessage());
+        }
+    }
+
+    /** The URL clients use: the Cloudinary CDN link, or the GridFS-backed endpoint. */
+    private static String publicUrl(MediaEntry media) {
+        return media.getUrl() != null ? media.getUrl() : "/api/media/" + media.getId();
+    }
+
+    /** Removes the stored bytes wherever they live. */
+    private void deleteStoredObject(MediaEntry media) {
+        if (media.getCloudPublicId() != null) {
+            cloudinaryStorage.delete(media.getCloudPublicId(), "image", "upload");
+            log.info("Deleted file from Cloudinary: {}", media.getCloudPublicId());
+        } else if (media.getGridFsId() != null) {
+            gridFsTemplate.delete(new Query(Criteria.where("_id").is(new ObjectId(media.getGridFsId()))));
+            log.info("Deleted file from GridFS: {}", media.getGridFsId());
         }
     }
 
@@ -223,6 +259,11 @@ public class MediaService {
      * Get media file by filename for serving
      */
     public ResponseEntity<InputStreamResource> getMediaFileByName(String filename) throws IOException {
+        Optional<MediaEntry> cloudMedia = mediaRepository.findByFilename(filename)
+                .filter(media -> media.getCloudPublicId() != null);
+        if (cloudMedia.isPresent()) {
+            return redirectTo(cloudMedia.get());
+        }
         GridFSFile gridFSFile = gridFsTemplate.findOne(Query.query(Criteria.where("filename").is(filename)));
 
         if (gridFSFile == null) {
@@ -253,12 +294,7 @@ public class MediaService {
     public List<MediaDTO> getMediaForPost(String postId) {
         List<MediaEntry> mediaEntries = mediaRepository.findByPostId(new ObjectId(postId));
         return mediaEntries.stream()
-                .map(media -> {
-                    MediaDTO dto = convertToDTO(media);
-                    // Generate URL for accessing the file
-                    dto.setDownloadUrl("/api/media/" + media.getId());
-                    return dto;
-                })
+.map(this::convertToDTO)
                 .collect(Collectors.toList());
     }
 
@@ -273,11 +309,7 @@ public class MediaService {
             mediaEntries = mediaRepository.findByEntityId(entityId);
         }
         return mediaEntries.stream()
-                .map(media -> {
-                    MediaDTO dto = convertToDTO(media);
-                    dto.setDownloadUrl("/api/media/" + media.getId());
-                    return dto;
-                })
+.map(this::convertToDTO)
                 .collect(Collectors.toList());
     }
 
@@ -291,6 +323,10 @@ public class MediaService {
         }
 
         MediaEntry media = mediaOptional.get();
+        if (media.getCloudPublicId() != null) {
+            // Older posts store /api/media/{id}; send them on to the CDN copy.
+            return redirectTo(media);
+        }
         ObjectId gridFsId = new ObjectId(media.getGridFsId());
 
         // Find the file in GridFS
@@ -312,8 +348,13 @@ public class MediaService {
                 .body(new InputStreamResource(resource.getInputStream()));
     }
 
+    /** Permanent redirect to the CDN copy of a Cloudinary-stored image. */
+    private ResponseEntity<InputStreamResource> redirectTo(MediaEntry media) {
+        return ResponseEntity.status(301).location(URI.create(media.getUrl())).build();
+    }
+
     /**
-     * Delete a media file from GridFS and remove its entry
+     * Delete a media file from storage and remove its entry
      */
     @Transactional
     public void deleteMedia(String id, String username) {
@@ -336,29 +377,50 @@ public class MediaService {
             throw new ForbiddenException("You are not authorized to delete this media");
         }
 
-        // Remove the GridFS object first; keep the DB row if this fails so the
+        // Remove the stored object first; keep the DB row if this fails so the
         // orphan can be reclaimed by a retry instead of being silently lost.
-        ObjectId gridFsId = new ObjectId(media.getGridFsId());
-        gridFsTemplate.delete(new Query(Criteria.where("_id").is(gridFsId)));
-        log.info("Deleted file from GridFS: {}", gridFsId);
+        deleteStoredObject(media);
 
-        String mediaUrl = "/api/media/" + media.getId();
+        List<String> urls = List.of(publicUrl(media), "/api/media/" + media.getId());
         if (media.getPostId() != null) {
             postRepository.findById(media.getPostId()).ifPresent(post -> {
-                if (post.getMediaUrls() != null && post.getMediaUrls().remove(mediaUrl)) {
+                if (post.getMediaUrls() != null && post.getMediaUrls().removeAll(urls)) {
                     postRepository.save(post);
                 }
             });
         }
         if (media.getProductId() != null) {
-            removeProductImage(media.getProductId(), mediaUrl);
+            urls.forEach(url -> removeProductImage(media.getProductId(), url));
         }
 
         mediaRepository.delete(media);
     }
 
     /**
-     * Deletes a product image and its GridFS object. The caller must have
+     * Deletes a media entry given the URL stored on a profile or entity, when
+     * that URL points at something we stored. Returns false for external URLs.
+     */
+    @Transactional
+    public boolean deleteMediaByUrl(String url, String username) {
+        if (url == null || url.isBlank()) {
+            return false;
+        }
+        Optional<MediaEntry> media = mediaRepository.findFirstByUrl(url);
+        if (media.isEmpty() && url.startsWith("/api/media/")) {
+            String id = url.substring("/api/media/".length());
+            if (ObjectId.isValid(id)) {
+                media = mediaRepository.findById(new ObjectId(id));
+            }
+        }
+        if (media.isEmpty()) {
+            return false;
+        }
+        deleteMedia(media.get().getId().toHexString(), username);
+        return true;
+    }
+
+    /**
+     * Deletes a product image and its stored object. The caller must have
      * already authorized the seller/admin relationship to the product.
      * The URL must belong to media associated with this product, which prevents
      * a caller from deleting another product's media by guessing a URL.
@@ -368,13 +430,15 @@ public class MediaService {
         ObjectId productObjectId = new ObjectId(productId);
         MediaEntry target = mediaRepository.findByEntityIdAndType(productId, "product").stream()
                 .filter(media -> mediaUrl.equals("/api/media/" + media.getId())
+                        || mediaUrl.equals(media.getUrl())
                         || mediaUrl.equals("/api/media/files/" + media.getFilename()))
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Media not found on this product"));
 
-        gridFsTemplate.delete(new Query(Criteria.where("_id").is(new ObjectId(target.getGridFsId()))));
-        // The product stores the canonical ID URL; accept the legacy filename URL
-        // from older clients but always remove the stored canonical form too.
+        deleteStoredObject(target);
+        // The product stores the canonical URL; accept the legacy forms from
+        // older clients but always remove the stored canonical form too.
+        removeProductImage(productObjectId, publicUrl(target));
         removeProductImage(productObjectId, "/api/media/" + target.getId());
         removeProductImage(productObjectId, mediaUrl);
         mediaRepository.delete(target);
@@ -409,7 +473,8 @@ public class MediaService {
                 .entityId(media.getEntityId()) // Add missing field
                 .uploadedAt(media.getUploadedAt())
                 .gridFsId(media.getGridFsId())
-                .downloadUrl("/api/media/" + media.getId())
+                .cloudPublicId(media.getCloudPublicId())
+                .downloadUrl(publicUrl(media))
                 .build();
     }
 }

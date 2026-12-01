@@ -43,6 +43,13 @@ app:
   mail:
     from: ${MAIL_FROM:Travner <no-reply@travner.local>}
 
+  # File storage. With CLOUDINARY_URL set (cloudinary://<key>:<secret>@<cloud>,
+  # from the Cloudinary console's API Keys page) uploads go to Cloudinary;
+  # without it they fall back to MongoDB GridFS.
+  storage:
+    cloudinary-url: ${CLOUDINARY_URL:}
+    cloudinary-folder: ${CLOUDINARY_FOLDER:travner}
+
   # Marketplace payments. No gateway: cash on delivery, and manual mobile wallet
   # transfers that an admin verifies. A wallet shows at checkout only when its
   # receiving number is set. Account type PERSONAL = "Send Money", MERCHANT = "Payment".

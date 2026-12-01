@@ -33,6 +33,9 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
+      # cloudinary://<api_key>:<api_secret>@<cloud_name>; unset falls back to GridFS
+      - key: CLOUDINARY_URL
+        sync: false
       # Mobile wallet receiving numbers; a wallet is offered only when its number is set
       - key: PAYMENT_BKASH_NUMBER
         sync: false

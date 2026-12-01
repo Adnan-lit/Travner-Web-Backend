@@ -36,6 +36,14 @@ public class ChatAttachmentService {
     private final ChatAttachmentRepository attachmentRepository;
     private final ChatConversationRepository conversationRepository;
     private final ChatService chatService;
+    private final CloudinaryStorage cloudinaryStorage;
+
+    /** Cloudinary keeps raw files' extensions in the public ID; images need none. */
+    private static final Map<String, String> RAW_EXTENSIONS = Map.of(
+            "application/pdf", "pdf",
+            "application/msword", "doc",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx",
+            "text/plain", "txt");
 
     /** Streamed file plus the headers needed to serve it safely. */
     public record Download(String filename, String contentType, long size, InputStreamResource resource) {
@@ -57,14 +65,24 @@ public class ChatAttachmentService {
         metadata.put("originalFilename", originalFilename);
         metadata.put("uploadedAt", LocalDateTime.now().toString());
 
-        ObjectId gridFsId = gridFsTemplate.store(
-                new ByteArrayInputStream(bytes), storedFilename, contentType, metadata);
+        ObjectId gridFsId = null;
+        CloudinaryStorage.StoredObject cloudObject = null;
+        if (cloudinaryStorage.isEnabled()) {
+            // Private delivery: no public URL; download() fetches it after the membership check.
+            cloudObject = cloudinaryStorage.uploadPrivate(bytes, "chat/" + conversationId,
+                    new ObjectId().toHexString(), contentType, RAW_EXTENSIONS.get(contentType));
+        } else {
+            gridFsId = gridFsTemplate.store(new ByteArrayInputStream(bytes), storedFilename, contentType, metadata);
+        }
 
         try {
             ChatAttachment attachment = ChatAttachment.builder()
                     .conversationId(conversationId)
                     .uploaderId(userId)
-                    .gridFsId(gridFsId.toString())
+                    .gridFsId(gridFsId == null ? null : gridFsId.toString())
+                    .cloudPublicId(cloudObject == null ? null : cloudObject.publicId())
+                    .cloudResourceType(cloudObject == null ? null : cloudObject.resourceType())
+                    .cloudFormat(cloudObject == null ? null : cloudObject.format())
                     .storedFilename(storedFilename)
                     .originalFilename(ChatFileValidator.sanitizeFilename(originalFilename))
                     .contentType(contentType)
@@ -73,8 +91,13 @@ public class ChatAttachmentService {
                     .build();
             return ChatAttachmentDTO.from(attachmentRepository.save(attachment));
         } catch (RuntimeException e) {
-            // Avoid leaving an unreferenced GridFS object behind.
-            deleteObject(gridFsId);
+            // Avoid leaving an unreferenced stored object behind.
+            if (gridFsId != null) {
+                deleteObject(gridFsId);
+            }
+            if (cloudObject != null) {
+                cloudinaryStorage.delete(cloudObject.publicId(), cloudObject.resourceType(), "private");
+            }
             throw e;
         }
     }
@@ -82,6 +105,12 @@ public class ChatAttachmentService {
     public Download download(String attachmentId, String userId) {
         ChatAttachment attachment = requireAttachment(attachmentId);
         chatService.assertParticipant(attachment.getConversationId(), userId);
+
+        if (attachment.getCloudPublicId() != null) {
+            return new Download(attachment.getOriginalFilename(), attachment.getContentType(), attachment.getSize(),
+                    new InputStreamResource(cloudinaryStorage.openPrivate(attachment.getCloudPublicId(),
+                            attachment.getCloudResourceType(), attachment.getCloudFormat())));
+        }
 
         ObjectId objectId = objectId(attachment);
         GridFSFile file = gridFsTemplate.findOne(Query.query(Criteria.where("_id").is(objectId)));
@@ -104,7 +133,7 @@ public class ChatAttachmentService {
         if (!userId.equals(attachment.getUploaderId())) {
             throw new ForbiddenException("Only the uploader can delete this attachment");
         }
-        deleteObject(objectId(attachment));
+        deleteStored(attachment);
         attachmentRepository.delete(attachment);
     }
 
@@ -116,7 +145,7 @@ public class ChatAttachmentService {
         int removed = 0;
         for (ChatAttachment attachment : attachmentRepository.findAll()) {
             if (!conversationRepository.existsById(attachment.getConversationId())) {
-                deleteObject(objectId(attachment));
+                deleteStored(attachment);
                 attachmentRepository.delete(attachment);
                 removed++;
             }
@@ -140,6 +169,14 @@ public class ChatAttachmentService {
             return new ObjectId(attachment.getGridFsId());
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException("Attachment has an invalid storage reference", e);
+        }
+    }
+
+    private void deleteStored(ChatAttachment attachment) {
+        if (attachment.getCloudPublicId() != null) {
+            cloudinaryStorage.delete(attachment.getCloudPublicId(), attachment.getCloudResourceType(), "private");
+        } else {
+            deleteObject(objectId(attachment));
         }
     }
 

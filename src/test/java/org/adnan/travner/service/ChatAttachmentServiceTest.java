@@ -38,6 +38,7 @@ class ChatAttachmentServiceTest {
     private ChatConversationRepository conversationRepository;
     @Mock
     private ChatService chatService;
+    @Mock private CloudinaryStorage cloudinaryStorage;
     @InjectMocks
     private ChatAttachmentService service;
 
@@ -145,5 +146,37 @@ class ChatAttachmentServiceTest {
         assertEquals(1, service.deleteOrphans());
         verify(gridFsTemplate).delete(any(Query.class));
         verify(attachmentRepository).delete(attachment);
+    }
+
+    @Test
+    void uploadWithCloudinary_storesPrivatelyAndDownloadsThroughTheBackend() throws Exception {
+        when(cloudinaryStorage.isEnabled()).thenReturn(true);
+        when(cloudinaryStorage.uploadPrivate(any(byte[].class), eq("chat/conv1"), anyString(), eq("text/plain"), eq("txt")))
+                .thenReturn(new CloudinaryStorage.StoredObject("travner/chat/conv1/abc.txt", "raw", "private", null, null));
+        when(attachmentRepository.save(any(ChatAttachment.class))).thenAnswer(invocation -> {
+            ChatAttachment saved = invocation.getArgument(0);
+            saved.setId("att2");
+            return saved;
+        });
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "notes.txt", "text/plain", "hello\n".getBytes(StandardCharsets.UTF_8));
+
+        service.upload(file, "conv1", "user1");
+
+        ArgumentCaptor<ChatAttachment> saved = ArgumentCaptor.forClass(ChatAttachment.class);
+        verify(attachmentRepository).save(saved.capture());
+        ChatAttachment stored = saved.getValue();
+        assertNull(stored.getGridFsId());
+        assertEquals("travner/chat/conv1/abc.txt", stored.getCloudPublicId());
+        verifyNoInteractions(gridFsTemplate);
+
+        when(attachmentRepository.findById("att2")).thenReturn(Optional.of(stored));
+        when(cloudinaryStorage.openPrivate("travner/chat/conv1/abc.txt", "raw", null))
+                .thenReturn(new java.io.ByteArrayInputStream("hello\n".getBytes(StandardCharsets.UTF_8)));
+        var download = service.download("att2", "user1");
+        assertEquals("hello\n", new String(download.resource().getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+
+        service.delete("att2", "user1");
+        verify(cloudinaryStorage).delete("travner/chat/conv1/abc.txt", "raw", "private");
     }
 }

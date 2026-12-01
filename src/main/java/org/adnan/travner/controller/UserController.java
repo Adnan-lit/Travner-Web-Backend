@@ -309,7 +309,7 @@ public class UserController {
             Authentication authentication) {
 
         String username = authentication.getName();
-        // MediaService checks the file's real type from its bytes and stores it in GridFS
+        // MediaService checks the file's real type from its bytes and stores it (Cloudinary or GridFS)
         org.adnan.travner.dto.MediaDTO media = mediaService.uploadMedia(image, username, "profile", null);
         if (media.getContentType() == null || !media.getContentType().startsWith("image/")) {
             mediaService.deleteMedia(media.getId(), username);
@@ -318,9 +318,9 @@ public class UserController {
 
         String previous = userService.setProfileImage(username, media.getDownloadUrl());
         // Drop the replaced photo if it was one we stored; failure here only leaves an orphan file
-        if (previous != null && previous.startsWith("/api/media/")) {
+        if (previous != null && !previous.equals(media.getDownloadUrl())) {
             try {
-                mediaService.deleteMedia(previous.substring("/api/media/".length()), username);
+                mediaService.deleteMediaByUrl(previous, username);
             } catch (RuntimeException e) {
                 log.warn("Could not delete previous profile photo: {}", e.getMessage());
             }

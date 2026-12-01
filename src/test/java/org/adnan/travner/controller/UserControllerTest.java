@@ -139,7 +139,7 @@ class UserControllerTest {
         var response = userController.uploadProfileImage(file, auth);
 
         assertEquals("/api/media/new1", response.getBody().getData().getImageUrl());
-        verify(mediaService).deleteMedia("old1", "testuser");
+        verify(mediaService).deleteMediaByUrl("/api/media/old1", "testuser");
     }
 
     @Test

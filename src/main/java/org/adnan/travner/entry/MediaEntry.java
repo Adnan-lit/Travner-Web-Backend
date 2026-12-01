@@ -13,9 +13,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import java.time.LocalDateTime;
 
 /**
- * Represents a media file stored in MongoDB GridFS.
- * This entity stores metadata about the file, while the actual file content
- * is stored in GridFS.
+ * Metadata for an uploaded image. The bytes live in Cloudinary when it is
+ * configured, otherwise in MongoDB GridFS.
  */
 @Document(collection = "media")
 @Data
@@ -29,7 +28,9 @@ public class MediaEntry {
 
     private String filename;        // Fixed: was fileName, now matches MediaService usage
     private String originalFilename; // Added: missing field
-    private String gridFsId;        // ID of the file in GridFS
+    private String gridFsId;        // ID of the file in GridFS (null when stored in Cloudinary)
+    private String cloudPublicId;   // Cloudinary public ID (null when stored in GridFS)
+    private String url;             // Where clients load the file: Cloudinary CDN or /api/media/{id}
     private String contentType;     // Added: was fileType, now matches MediaService usage
     private Long size;              // Added: was fileSize, now matches MediaService usage
     private String uploadedBy;      // Added: username of uploader

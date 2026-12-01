@@ -47,6 +47,7 @@ class MediaServiceTest {
     @Mock private ProductRepository productRepository;
     @Mock private GridFsTemplate gridFsTemplate;
     @Mock private GridFsOperations gridFsOperations;
+    @Mock private CloudinaryStorage cloudinaryStorage;
     @InjectMocks private MediaService mediaService;
 
     private UserEntry user;
@@ -66,6 +67,7 @@ class MediaServiceTest {
         // GridFsTemplate/GridFsOperations are @Autowired fields, not constructor args.
         org.springframework.test.util.ReflectionTestUtils.setField(mediaService, "gridFsTemplate", gridFsTemplate);
         org.springframework.test.util.ReflectionTestUtils.setField(mediaService, "gridFsOperations", gridFsOperations);
+        org.springframework.test.util.ReflectionTestUtils.setField(mediaService, "cloudinaryStorage", cloudinaryStorage);
     }
 
     private static MockMultipartFile pngFile() throws Exception {
@@ -222,5 +224,72 @@ class MediaServiceTest {
         assertEquals("nosniff", response.getHeaders().getFirst("X-Content-Type-Options"));
         assertEquals("inline; filename=\"stored_photo.png\"",
                 response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION));
+    }
+
+    @Test
+    void uploadWithCloudinary_storesCdnUrlOnTheProductAndSkipsGridFs() throws Exception {
+        when(cloudinaryStorage.isEnabled()).thenReturn(true);
+        when(userRepository.findByuserName("alice")).thenReturn(user);
+        when(productRepository.findById(new ObjectId(productId))).thenReturn(Optional.of(product));
+        when(mediaRepository.save(any(MediaEntry.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productRepository.save(any(ProductEntry.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(cloudinaryStorage.uploadPublicImage(any(byte[].class), eq("product"), anyString()))
+                .thenAnswer(invocation -> new CloudinaryStorage.StoredObject(
+                        "travner/product/" + invocation.getArgument(2), "image", "upload", "png",
+                        "https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v1/travner/product/"
+                                + invocation.getArgument(2)));
+
+        var dto = mediaService.uploadMedia(pngFile(), "alice", "product", productId);
+
+        assertTrue(dto.getDownloadUrl().startsWith("https://res.cloudinary.com/"));
+        assertTrue(dto.getDownloadUrl().endsWith(dto.getId()), "public ID is the media ID");
+        assertEquals(List.of(dto.getDownloadUrl()), product.getImages());
+        verifyNoInteractions(gridFsTemplate);
+    }
+
+    @Test
+    void uploadWithCloudinary_removesTheCloudObjectWhenSavingFails() throws Exception {
+        when(cloudinaryStorage.isEnabled()).thenReturn(true);
+        when(userRepository.findByuserName("alice")).thenReturn(user);
+        when(cloudinaryStorage.uploadPublicImage(any(byte[].class), eq("profile"), anyString()))
+                .thenReturn(new CloudinaryStorage.StoredObject("travner/profile/x", "image", "upload", "png", "https://cdn/x"));
+        when(mediaRepository.save(any(MediaEntry.class))).thenThrow(new IllegalStateException("db down"));
+
+        assertThrows(IllegalStateException.class, () -> mediaService.uploadMedia(pngFile(), "alice", "profile", null));
+
+        verify(cloudinaryStorage).delete("travner/profile/x", "image", "upload");
+    }
+
+    @Test
+    void cloudinaryMedia_isServedByRedirectAndDeletedFromCloudinary() throws Exception {
+        ObjectId id = new ObjectId();
+        MediaEntry media = MediaEntry.builder().id(id).uploadedBy(user.getId().toString())
+                .cloudPublicId("travner/post/" + id).url("https://cdn/travner/post/" + id)
+                .contentType("image/png").build();
+        when(mediaRepository.findById(id)).thenReturn(Optional.of(media));
+        when(userRepository.findByuserName("alice")).thenReturn(user);
+
+        var response = mediaService.getMediaFile(id.toHexString());
+        assertEquals(301, response.getStatusCode().value());
+        assertEquals("https://cdn/travner/post/" + id, response.getHeaders().getLocation().toString());
+
+        mediaService.deleteMedia(id.toHexString(), "alice");
+        verify(cloudinaryStorage).delete("travner/post/" + id, "image", "upload");
+        verify(mediaRepository).delete(media);
+        verifyNoInteractions(gridFsTemplate);
+    }
+
+    @Test
+    void deleteMediaByUrl_findsCdnUrlsAndIgnoresExternalOnes() {
+        ObjectId id = new ObjectId();
+        MediaEntry media = MediaEntry.builder().id(id).uploadedBy(user.getId().toString())
+                .cloudPublicId("travner/profile/" + id).url("https://cdn/p").build();
+        when(mediaRepository.findFirstByUrl("https://cdn/p")).thenReturn(Optional.of(media));
+        when(mediaRepository.findById(id)).thenReturn(Optional.of(media));
+        when(userRepository.findByuserName("alice")).thenReturn(user);
+
+        assertTrue(mediaService.deleteMediaByUrl("https://cdn/p", "alice"));
+        assertFalse(mediaService.deleteMediaByUrl("https://example.com/avatar.png", "alice"));
+        verify(cloudinaryStorage).delete("travner/profile/" + id, "image", "upload");
     }
 }

@@ -25,8 +25,17 @@ public class ChatAttachment {
     /** Stable ID of the uploader (JWT subject). */
     private String uploaderId;
 
-    /** GridFS ObjectId hex string. */
+    /** GridFS ObjectId hex string (null when stored in Cloudinary). */
     private String gridFsId;
+
+    /** Cloudinary public ID of the private object (null when stored in GridFS). */
+    private String cloudPublicId;
+
+    /** Cloudinary resource type: "image" or "raw". */
+    private String cloudResourceType;
+
+    /** Cloudinary format, needed to build the signed download link. */
+    private String cloudFormat;
 
     /** Sanitized, UUID-prefixed name used inside GridFS. */
     private String storedFilename;
