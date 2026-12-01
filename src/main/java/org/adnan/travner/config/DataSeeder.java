@@ -52,9 +52,6 @@ public class DataSeeder implements CommandLineRunner {
     @Value("${app.demo-content.password:}")
     private String demoPassword;
 
-    @Value("${app.frontend-url:http://localhost:4200}")
-    private String frontendUrl;
-
     private record DemoUser(String userName, String firstName, String lastName, String location, String bio,
                             int daysAgo) {
     }
@@ -133,10 +130,12 @@ public class DataSeeder implements CommandLineRunner {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    /** Destination photos ship with the frontend, so posts get real images without uploads. */
-    private String photo(String name) {
-        String base = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
-        return base + "/assets/images/destinations/" + name + ".webp";
+    /**
+     * Destination photos ship with the frontend, so posts get real images without uploads.
+     * The path is site-relative, so it works on any frontend domain.
+     */
+    private static String photo(String name) {
+        return "/assets/images/destinations/" + name + ".webp";
     }
 
     private void seedPosts(List<UserEntry> users) {
