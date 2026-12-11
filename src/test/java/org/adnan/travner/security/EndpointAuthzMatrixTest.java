@@ -155,7 +155,8 @@ class EndpointAuthzMatrixTest {
     static Stream<Endpoint> adminOnlyEndpoints() {
         return Stream.of(
                 new Endpoint("GET /api/admin/users", HttpMethod.GET, "/api/admin/users", false),
-                new Endpoint("GET /api/market/orders/admin", HttpMethod.GET, "/api/market/orders/admin", false));
+                new Endpoint("GET /api/market/orders/admin", HttpMethod.GET, "/api/market/orders/admin", false),
+                new Endpoint("POST /api/admin/system/cache/clear", HttpMethod.POST, "/api/admin/system/cache/clear", false));
     }
 
     @ParameterizedTest(name = "admin-only {0}")
