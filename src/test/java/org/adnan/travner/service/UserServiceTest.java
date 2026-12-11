@@ -62,13 +62,13 @@ class UserServiceTest {
         newUser.setUserName("newuser");
         newUser.setPassword("plainpassword");
         when(passwordEncoder.encode("plainpassword")).thenReturn("$2a$10$encodedpassword");
-        when(userRepository.save(any(UserEntry.class))).thenReturn(newUser);
+        when(userRepository.insert(any(UserEntry.class))).thenReturn(newUser);
 
         // When
         userService.saveNewUser(newUser);
 
         // Then
-        verify(userRepository).save(any(UserEntry.class));
+        verify(userRepository).insert(any(UserEntry.class));
         verify(passwordEncoder).encode("plainpassword");
         assertEquals("$2a$10$encodedpassword", newUser.getPassword());
         assertEquals(List.of("USER"), newUser.getRoles());
@@ -89,7 +89,7 @@ class UserServiceTest {
         userService.saveNewUser(newUser);
 
         ArgumentCaptor<UserEntry> captor = ArgumentCaptor.forClass(UserEntry.class);
-        verify(userRepository).save(captor.capture());
+        verify(userRepository).insert(captor.capture());
         assertEquals("alice_01", captor.getValue().getUserName());
         assertEquals("alice@example.com", captor.getValue().getEmail());
         verify(userRepository).findByuserName("alice_01");
@@ -111,6 +111,32 @@ class UserServiceTest {
         assertEquals("Username or email already exists", ex.getMessage());
         verify(passwordEncoder, never()).encode(anyString());
         verify(userRepository, never()).save(any());
+        verify(userRepository, never()).insert(any(UserEntry.class));
+    }
+
+    @Test
+    void saveNewUser_ignoresClientSuppliedIdAndAccountState() {
+        UserEntry newUser = new UserEntry();
+        newUser.setId(new org.bson.types.ObjectId("507f1f77bcf86cd799439011"));
+        newUser.setUserName("mallory");
+        newUser.setEmail("mallory@example.com");
+        newUser.setPassword("plainpassword");
+        newUser.setRoles(List.of("ADMIN"));
+        newUser.setEmailVerified(true);
+        newUser.setActive(false);
+        when(userRepository.findByuserName("mallory")).thenReturn(null);
+        when(userRepository.findByEmail("mallory@example.com")).thenReturn(null);
+        when(passwordEncoder.encode("plainpassword")).thenReturn("encoded");
+
+        userService.saveNewUser(newUser);
+
+        ArgumentCaptor<UserEntry> captor = ArgumentCaptor.forClass(UserEntry.class);
+        verify(userRepository).insert(captor.capture());
+        verify(userRepository, never()).save(any());
+        assertNull(captor.getValue().getId());
+        assertEquals(List.of("USER"), captor.getValue().getRoles());
+        assertFalse(captor.getValue().isEmailVerified());
+        assertTrue(captor.getValue().isActive());
     }
 
     @Test
@@ -122,7 +148,7 @@ class UserServiceTest {
         when(userRepository.findByuserName("newuser")).thenReturn(null);
         when(userRepository.findByEmail("new@example.com")).thenReturn(null);
         when(passwordEncoder.encode("plainpassword")).thenReturn("encoded");
-        when(userRepository.save(any(UserEntry.class)))
+        when(userRepository.insert(any(UserEntry.class)))
                 .thenThrow(new DuplicateKeyException("E11000 duplicate key"));
 
         DuplicateUserException ex = assertThrows(DuplicateUserException.class,

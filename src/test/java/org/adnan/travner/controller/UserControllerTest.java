@@ -60,6 +60,17 @@ class UserControllerTest {
         // but we can verify the controller exists
     }
 
+    @Test
+    void changePassword_usesSignedInUserAndReturnsOk() {
+        Authentication auth = jwtAuthentication();
+
+        var response = userController.changePassword(
+                new org.adnan.travner.dto.user.ChangePasswordRequest("old-secret", "new-secret"), auth);
+
+        verify(userService).changeUserPassword(auth.getName(), "old-secret", "new-secret");
+        assertEquals(200, response.getStatusCode().value());
+    }
+
     // P2-01: the JWT subject (UserPrincipal id) must be passed to the service,
     // never the display username.
 

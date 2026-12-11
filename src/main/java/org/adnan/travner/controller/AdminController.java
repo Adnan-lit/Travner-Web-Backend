@@ -49,6 +49,7 @@ public class AdminController {
     private final MongoTemplate mongoTemplate;
     private final PostService postService;
     private final ProductService productService;
+    private final org.springframework.beans.factory.ObjectProvider<org.springframework.cache.CacheManager> cacheManagers;
 
     /**
      * Check if user has admin role
@@ -356,6 +357,31 @@ public class AdminController {
         } catch (Exception e) {
             return ExceptionResponses.from(e);
         }
+    }
+
+    /**
+     * Clear the in-memory caches (AI answers, analytics). Safe at any time:
+     * entries are rebuilt on the next request.
+     */
+    @PostMapping("/system/cache/clear")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> clearCaches(Authentication authentication) {
+        if (!isAdmin(authentication)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("Admin access required"));
+        }
+        org.springframework.cache.CacheManager cacheManager = cacheManagers.getIfAvailable();
+        int cleared = 0;
+        if (cacheManager != null) {
+            for (String name : cacheManager.getCacheNames()) {
+                org.springframework.cache.Cache cache = cacheManager.getCache(name);
+                if (cache != null) {
+                    cache.clear();
+                    cleared++;
+                }
+            }
+        }
+        log.info("Admin {} cleared {} cache(s)", authentication.getName(), cleared);
+        return ResponseEntity.ok(ApiResponse.success("Cache cleared", Map.of("cachesCleared", cleared)));
     }
 
     /**

@@ -48,6 +48,12 @@ public class JwtConfig {
     @Value("${app.jwt.issuer:travner}")
     private String issuer;
 
+    /** When true, startup fails instead of falling back to a per-process key. */
+    @Value("${app.jwt.require-stable-keys:false}")
+    private boolean requireStableKeys;
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(JwtConfig.class);
+
     @Bean
     public RSAKey jwtRsaKey() throws Exception {
         RSAPrivateKey privateKey;
@@ -66,6 +72,12 @@ public class JwtConfig {
                 throw new IllegalStateException("JWT_PUBLIC_KEY_PEM is required for a non-CRT private key");
             }
         } else {
+            if (requireStableKeys) {
+                throw new IllegalStateException("JWT_PRIVATE_KEY_PEM is not set and app.jwt.require-stable-keys is true. "
+                        + "Set JWT_PRIVATE_KEY_PEM and JWT_PUBLIC_KEY_PEM (see README).");
+            }
+            log.warn("JWT_PRIVATE_KEY_PEM is not set: using a key generated for this process only. "
+                    + "Every restart signs all users out. Set JWT_PRIVATE_KEY_PEM and JWT_PUBLIC_KEY_PEM.");
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048);
             KeyPair pair = generator.generateKeyPair();

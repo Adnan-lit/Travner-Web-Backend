@@ -154,6 +154,60 @@ class JwtStompChannelInterceptorTest {
         verifyNoInteractions(conversationRepository);
     }
 
+    @Test
+    void authenticatedSendToApplicationDestinationIsAllowed() {
+        StompHeaderAccessor accessor = accessor(StompCommand.SEND, null);
+        accessor.setUser(authenticatedUser());
+        accessor.setDestination("/app/chat.sendMessage");
+
+        assertDoesNotThrow(() -> interceptor.preSend(message(accessor), channel));
+    }
+
+    @Test
+    void sendStraightToConversationTopicIsRejected() {
+        StompHeaderAccessor accessor = accessor(StompCommand.SEND, null);
+        accessor.setUser(authenticatedUser());
+        accessor.setDestination("/topic/conversation/conv1");
+
+        assertThrows(AccessDeniedException.class, () -> interceptor.preSend(message(accessor), channel));
+        verifyNoInteractions(conversationRepository);
+    }
+
+    @Test
+    void sendStraightToQueueIsRejected() {
+        StompHeaderAccessor accessor = accessor(StompCommand.SEND, null);
+        accessor.setUser(authenticatedUser());
+        accessor.setDestination("/queue/messages-user123");
+
+        assertThrows(AccessDeniedException.class, () -> interceptor.preSend(message(accessor), channel));
+    }
+
+    @Test
+    void sendWithoutDestinationIsRejected() {
+        StompHeaderAccessor accessor = accessor(StompCommand.SEND, null);
+        accessor.setUser(authenticatedUser());
+
+        assertThrows(AccessDeniedException.class, () -> interceptor.preSend(message(accessor), channel));
+    }
+
+    @Test
+    void subscribingToAnotherSessionsResolvedQueueIsRejected() {
+        StompHeaderAccessor accessor = accessor(StompCommand.SUBSCRIBE, null);
+        accessor.setUser(authenticatedUser());
+        accessor.setDestination("/queue/messages-userabc123");
+
+        assertThrows(AccessDeniedException.class, () -> interceptor.preSend(message(accessor), channel));
+    }
+
+    @Test
+    void subscribingToUnknownTopicIsRejected() {
+        StompHeaderAccessor accessor = accessor(StompCommand.SUBSCRIBE, null);
+        accessor.setUser(authenticatedUser());
+        accessor.setDestination("/topic/everything");
+
+        assertThrows(AccessDeniedException.class, () -> interceptor.preSend(message(accessor), channel));
+    }
+
     private StompHeaderAccessor accessor(StompCommand command, String authorization) {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
         accessor.setLeaveMutable(true);
