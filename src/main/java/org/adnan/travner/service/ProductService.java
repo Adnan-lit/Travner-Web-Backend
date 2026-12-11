@@ -98,12 +98,12 @@ public class ProductService {
         // Get user information
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
         
         // Check if user has admin role
         if (user.getRoles() == null || !user.getRoles().contains("ADMIN")) {
-            throw new RuntimeException("Only administrators can create products");
+            throw new ForbiddenException("Only administrators can create products");
         }
 
         ProductEntry product = new ProductEntry();
@@ -159,16 +159,16 @@ public class ProductService {
     @Transactional
     public ProductDTO updateProduct(String productId, String username, ProductRequest request) {
         ProductEntry product = productRepository.findById(new org.bson.types.ObjectId(productId))
-                .orElseThrow(() -> new RuntimeException("Product not found: " + productId));
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + productId));
 
         // Check if user is admin
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
         
         if (user.getRoles() == null || !user.getRoles().contains("ADMIN")) {
-            throw new RuntimeException("Only administrators can update products");
+            throw new ForbiddenException("Only administrators can update products");
         }
 
         product.setName(request.getName());
@@ -219,17 +219,17 @@ public class ProductService {
     @Transactional
     public void deleteProduct(String productId, String username) {
         ProductEntry product = productRepository.findById(new org.bson.types.ObjectId(productId))
-                .orElseThrow(() -> new RuntimeException("Product not found: " + productId));
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + productId));
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         // Check if user is admin
         boolean isAdmin = user.getRoles() != null && user.getRoles().contains("ADMIN");
         if (!isAdmin) {
-            throw new RuntimeException("Only administrators can delete products");
+            throw new ForbiddenException("Only administrators can delete products");
         }
 
         // Soft delete by marking as unavailable

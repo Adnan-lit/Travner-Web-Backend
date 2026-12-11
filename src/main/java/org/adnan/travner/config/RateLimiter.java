@@ -29,4 +29,17 @@ public interface RateLimiter {
     RateLimitDecision allowUpload(String key);
 
     RateLimitDecision allowAi(String key);
+
+    /**
+     * Seconds until this account accepts password attempts again, or 0 when it
+     * is not locked. Counts failures per username, so it holds even when the
+     * client IP cannot be trusted.
+     */
+    long loginLockoutSeconds(String username);
+
+    /** Count one failed password attempt for this username. */
+    void recordLoginFailure(String username);
+
+    /** Forget earlier failures after a successful login. */
+    void clearLoginFailures(String username);
 }

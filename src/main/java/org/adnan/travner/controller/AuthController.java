@@ -73,12 +73,20 @@ public class AuthController {
         if (!decision.allowed()) {
             return rateLimitedResponse("Too many login attempts. Please try again later.", decision.retryAfterSeconds());
         }
+        // Per-account limit: the IP limit above can be dodged by changing IPs, so
+        // repeated wrong passwords for one username pause that username too.
+        long lockoutSeconds = rateLimiter.loginLockoutSeconds(request.getUsername());
+        if (lockoutSeconds > 0) {
+            return rateLimitedResponse("Too many login attempts. Please try again later.", lockoutSeconds);
+        }
         try {
             AuthService.AuthResult result = authService.login(request.getUsername(), request.getPassword());
+            rateLimiter.clearLoginFailures(request.getUsername());
             return ResponseEntity.ok()
                     .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(result.refreshToken()).toString())
                     .body(authService.toResponse(result));
         } catch (BadCredentialsException e) {
+            rateLimiter.recordLoginFailure(request.getUsername());
             // Generic response: never disclose which factor was wrong.
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Invalid username or password");
         }

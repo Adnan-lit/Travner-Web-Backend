@@ -1,5 +1,6 @@
 package org.adnan.travner.service;
 
+import org.adnan.travner.exception.ForbiddenException;
 import org.adnan.travner.exception.ResourceNotFoundException;
 import org.adnan.travner.util.SearchText;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +39,7 @@ public class ItineraryService {
     public ItineraryDTO createItinerary(String username, ItineraryRequest request) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         ItineraryEntry itinerary = ItineraryEntry.builder()
@@ -135,17 +136,17 @@ public class ItineraryService {
     public ItineraryDTO updateItinerary(String id, String username, ItineraryRequest request) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         Optional<ItineraryEntry> itineraryOptional = itineraryRepository.findById(new ObjectId(id));
         if (itineraryOptional.isEmpty()) {
-            throw new RuntimeException("Itinerary not found");
+            throw new ResourceNotFoundException("Itinerary not found");
         }
 
         ItineraryEntry itinerary = itineraryOptional.get();
         if (!itinerary.getAuthor().getId().equals(user.getId())) {
-            throw new RuntimeException("You are not authorized to update this itinerary");
+            throw new ForbiddenException("You are not authorized to update this itinerary");
         }
 
         itinerary.setTitle(request.getTitle());
@@ -177,17 +178,17 @@ public class ItineraryService {
     public void deleteItinerary(String id, String username) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         Optional<ItineraryEntry> itineraryOptional = itineraryRepository.findById(new ObjectId(id));
         if (itineraryOptional.isEmpty()) {
-            throw new RuntimeException("Itinerary not found");
+            throw new ResourceNotFoundException("Itinerary not found");
         }
 
         ItineraryEntry itinerary = itineraryOptional.get();
         if (!itinerary.getAuthor().getId().equals(user.getId())) {
-            throw new RuntimeException("You are not authorized to delete this itinerary");
+            throw new ForbiddenException("You are not authorized to delete this itinerary");
         }
 
         itineraryRepository.delete(itinerary);
@@ -197,12 +198,12 @@ public class ItineraryService {
     public ItineraryDTO likeItinerary(String id, String username) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         Optional<ItineraryEntry> itineraryOptional = itineraryRepository.findById(new ObjectId(id));
         if (itineraryOptional.isEmpty()) {
-            throw new RuntimeException("Itinerary not found");
+            throw new ResourceNotFoundException("Itinerary not found");
         }
 
         ItineraryEntry itinerary = itineraryOptional.get();

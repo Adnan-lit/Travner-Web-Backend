@@ -74,7 +74,7 @@ public class MediaService {
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         // Object-level authorization for entity-specific uploads.
@@ -232,7 +232,7 @@ public class MediaService {
 
         Optional<PostEntry> postOptional = postRepository.findById(postObjectId);
         if (postOptional.isEmpty()) {
-            throw new RuntimeException("Post not found with ID: " + postId);
+            throw new ResourceNotFoundException("Post not found with ID: " + postId);
         }
 
         PostEntry post = postOptional.get();
@@ -244,7 +244,7 @@ public class MediaService {
     /** Product media may only be uploaded by the seller or an administrator. */
     private void validateProductOwnership(String productId, UserEntry user, String username) {
         ProductEntry product = productRepository.findById(new ObjectId(productId))
-                .orElseThrow(() -> new RuntimeException("Product not found with ID: " + productId));
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found with ID: " + productId));
 
         boolean isAdmin = user.getRoles() != null && user.getRoles().contains("ADMIN");
         boolean isSeller = (product.getSellerId() != null
@@ -360,12 +360,12 @@ public class MediaService {
     public void deleteMedia(String id, String username) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         Optional<MediaEntry> mediaOptional = mediaRepository.findById(new ObjectId(id));
         if (mediaOptional.isEmpty()) {
-            throw new RuntimeException("Media not found");
+            throw new ResourceNotFoundException("Media not found");
         }
 
         MediaEntry media = mediaOptional.get();

@@ -1,5 +1,7 @@
 package org.adnan.travner.service;
 
+import org.adnan.travner.exception.ForbiddenException;
+import org.adnan.travner.exception.ResourceNotFoundException;
 import org.adnan.travner.util.SearchText;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,7 +56,7 @@ public class PostService {
     public PostDTO createPost(String username, PostRequest postRequest) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         PostEntry post = PostEntry.builder()
@@ -160,7 +162,7 @@ public class PostService {
     public Page<PostDTO> getPostsByUser(String username, Pageable pageable) {
         UserEntry user = userRepository.findByuserName(IdentityNormalizer.normalizeUsername(username));
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         return postRepository.findByAuthor_Id(user.getId(), pageable)
@@ -198,19 +200,19 @@ public class PostService {
     public PostDTO updatePost(String postId, String username, PostRequest postRequest) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         Optional<PostEntry> postOptional = postRepository.findById(new ObjectId(postId));
         if (postOptional.isEmpty()) {
-            throw new RuntimeException("Post not found");
+            throw new ResourceNotFoundException("Post not found");
         }
 
         PostEntry post = postOptional.get();
 
         // Check if the user is the author of the post
         if (!post.getAuthor().getId().equals(user.getId())) {
-            throw new RuntimeException("You are not authorized to update this post");
+            throw new ForbiddenException("You are not authorized to update this post");
         }
 
         post.setTitle(postRequest.getTitle());
@@ -243,12 +245,12 @@ public class PostService {
     public void deletePost(String id, String username) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         Optional<PostEntry> postOptional = postRepository.findById(new ObjectId(id));
         if (postOptional.isEmpty()) {
-            throw new RuntimeException("Post not found");
+            throw new ResourceNotFoundException("Post not found");
         }
 
         PostEntry post = postOptional.get();
@@ -258,7 +260,7 @@ public class PostService {
         boolean isAuthor = post.getAuthor().getId().equals(user.getId());
 
         if (!isAuthor && !isAdmin) {
-            throw new RuntimeException("You are not authorized to delete this post");
+            throw new ForbiddenException("You are not authorized to delete this post");
         }
 
         // Delete associated media
@@ -299,13 +301,13 @@ public class PostService {
     public PostDTO updateVote(String id, String username, boolean isUpvote) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         ObjectId postId = new ObjectId(id);
         Optional<PostEntry> postOptional = postRepository.findById(postId);
         if (postOptional.isEmpty()) {
-            throw new RuntimeException("Post not found");
+            throw new ResourceNotFoundException("Post not found");
         }
 
         PostEntry post = postOptional.get();

@@ -1,5 +1,7 @@
 package org.adnan.travner.service;
 
+import org.adnan.travner.exception.ForbiddenException;
+import org.adnan.travner.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.adnan.travner.dto.CommentDTO;
@@ -34,12 +36,12 @@ public class CommentService {
     public CommentDTO createComment(String postId, String username, CommentRequest commentRequest) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         Optional<PostEntry> postOptional = postRepository.findById(new ObjectId(postId));
         if (postOptional.isEmpty()) {
-            throw new RuntimeException("Post not found");
+            throw new ResourceNotFoundException("Post not found");
         }
 
         ObjectId parentCommentId = null;
@@ -47,7 +49,7 @@ public class CommentService {
             parentCommentId = new ObjectId(commentRequest.getParentCommentId());
             Optional<CommentEntry> parentCommentOptional = commentRepository.findById(parentCommentId);
             if (parentCommentOptional.isEmpty()) {
-                throw new RuntimeException("Parent comment not found");
+                throw new ResourceNotFoundException("Parent comment not found");
             }
         }
 
@@ -105,19 +107,19 @@ public class CommentService {
     public CommentDTO updateComment(String id, String username, CommentRequest commentRequest) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         Optional<CommentEntry> commentOptional = commentRepository.findById(new ObjectId(id));
         if (commentOptional.isEmpty()) {
-            throw new RuntimeException("Comment not found");
+            throw new ResourceNotFoundException("Comment not found");
         }
 
         CommentEntry comment = commentOptional.get();
 
         // Check if the user is the author of the comment
         if (!comment.getAuthor().getId().equals(user.getId())) {
-            throw new RuntimeException("You are not authorized to update this comment");
+            throw new ForbiddenException("You are not authorized to update this comment");
         }
 
         comment.setContent(commentRequest.getContent());
@@ -134,12 +136,12 @@ public class CommentService {
     public void deleteComment(String id, String username) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         Optional<CommentEntry> commentOptional = commentRepository.findById(new ObjectId(id));
         if (commentOptional.isEmpty()) {
-            throw new RuntimeException("Comment not found");
+            throw new ResourceNotFoundException("Comment not found");
         }
 
         CommentEntry comment = commentOptional.get();
@@ -148,7 +150,7 @@ public class CommentService {
         if (!comment.getAuthor().getId().equals(user.getId()) &&
                 (user.getRoles() == null
                         || !(user.getRoles().contains("ADMIN") || user.getRoles().contains("ROLE_ADMIN")))) {
-            throw new RuntimeException("You are not authorized to delete this comment");
+            throw new ForbiddenException("You are not authorized to delete this comment");
         }
 
         // Delete all replies if it's a parent comment
@@ -174,12 +176,12 @@ public class CommentService {
     public CommentDTO updateVote(String id, String username, boolean isUpvote) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found");
+            throw new ResourceNotFoundException("User not found");
         }
 
         Optional<CommentEntry> commentOptional = commentRepository.findById(new ObjectId(id));
         if (commentOptional.isEmpty()) {
-            throw new RuntimeException("Comment not found");
+            throw new ResourceNotFoundException("Comment not found");
         }
 
         CommentEntry comment = commentOptional.get();
