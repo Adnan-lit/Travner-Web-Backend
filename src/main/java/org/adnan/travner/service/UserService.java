@@ -78,11 +78,16 @@ public class UserService {
             }
 
             user.setPassword(passwordEncoder.encode(user.getPassword()));
+            // Every server-owned field is reset: a signup body must never choose
+            // its own id (save() would replace that user) or account state.
+            user.setId(null);
             user.setRoles(List.of("USER"));
             user.setCreatedAt(java.time.LocalDateTime.now());
+            user.setLastLoginAt(null);
             user.setActive(true);
             user.setEmailVerified(false);
-            userRepository.save(user);
+            // insert(), not save(): a new account can never overwrite a stored one.
+            userRepository.insert(user);
         } catch (DuplicateUserException e) {
             throw e;
         } catch (DuplicateKeyException e) {
@@ -283,8 +288,8 @@ public class UserService {
                 throw new IllegalArgumentException("All password fields are required");
             }
             
-            if (newPassword.length() < 6) {
-                throw new IllegalArgumentException("New password must be at least 6 characters long");
+            if (newPassword.length() < 6 || newPassword.length() > 128) {
+                throw new IllegalArgumentException("New password must be between 6 and 128 characters");
             }
             
             UserEntry user = getByUsername(username);
@@ -302,8 +307,10 @@ public class UserService {
             userRepository.save(user);
             revokeSessions(user);
             return true;
+        } catch (IllegalArgumentException e) {
+            throw e; // 400 with a safe, user-facing message
         } catch (Exception e) {
-            throw new RuntimeException("Failed to change password: " + e.getMessage(), e);
+            throw new RuntimeException("Failed to change password", e);
         }
     }
 
@@ -629,10 +636,25 @@ public class UserService {
             if (profileData.getProfileImageUrl() != null) {
                 user.setProfileImageUrl(profileData.getProfileImageUrl());
             }
-            
+            if (profileData.getEmail() != null && !profileData.getEmail().isBlank()) {
+                String email = IdentityNormalizer.normalizeEmail(profileData.getEmail());
+                if (!email.equals(user.getEmail())) {
+                    UserEntry owner = getUserByEmail(email);
+                    if (owner != null && !owner.getId().equals(user.getId())) {
+                        throw new DuplicateUserException();
+                    }
+                    // A new address must be verified again.
+                    user.changeEmail(email);
+                }
+            }
+
             UserEntry updatedUser = userRepository.save(user);
             log.info("Profile updated for user: {}", username);
             return UserDetailDTO.from(updatedUser);
+        } catch (DuplicateUserException | IllegalArgumentException e) {
+            throw e;
+        } catch (DuplicateKeyException e) {
+            throw new DuplicateUserException();
         } catch (Exception e) {
             log.error("Error updating profile for user: {}", username, e);
             throw new RuntimeException("Failed to update profile", e);

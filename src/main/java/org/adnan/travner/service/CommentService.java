@@ -146,7 +146,8 @@ public class CommentService {
 
         // Check if the user is the author or an admin
         if (!comment.getAuthor().getId().equals(user.getId()) &&
-                (user.getRoles() == null || !user.getRoles().contains("ROLE_ADMIN"))) {
+                (user.getRoles() == null
+                        || !(user.getRoles().contains("ADMIN") || user.getRoles().contains("ROLE_ADMIN")))) {
             throw new RuntimeException("You are not authorized to delete this comment");
         }
 

@@ -29,6 +29,8 @@ import java.util.regex.Pattern;
 public class JwtStompChannelInterceptor implements ChannelInterceptor {
 
     private static final String BEARER_PREFIX = "Bearer ";
+    private static final String APP_PREFIX = "/app/";
+    private static final String USER_PREFIX = "/user/";
     private static final Pattern CONVERSATION_DESTINATION =
             Pattern.compile("^/topic/conversation/([^/]+)(?:/typing)?$");
 
@@ -62,6 +64,15 @@ public class JwtStompChannelInterceptor implements ChannelInterceptor {
             if (!(user instanceof Authentication) || "anonymousUser".equals(user.getName())) {
                 throw new AccessDeniedException("WebSocket authentication required");
             }
+            if (StompCommand.SEND.equals(accessor.getCommand())) {
+                // Clients may only reach @MessageMapping handlers. A SEND straight
+                // to a broker destination (/topic, /queue) would skip the
+                // participant check and persistence, and could forge messages.
+                String destination = accessor.getDestination();
+                if (destination == null || !destination.startsWith(APP_PREFIX)) {
+                    throw new AccessDeniedException("Clients may only send to " + APP_PREFIX + "**");
+                }
+            }
             if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
                 // Conversation participantIds are user IDs; the principal name
                 // is only a display username (P2-02 / D-06).
@@ -88,11 +99,16 @@ public class JwtStompChannelInterceptor implements ChannelInterceptor {
 
     private void authorizeConversationSubscription(String destination, String userId) {
         if (destination == null) {
-            return;
+            throw new AccessDeniedException("Subscription destination required");
+        }
+        if (destination.startsWith(USER_PREFIX)) {
+            return; // e.g. /user/queue/messages is resolved to this session only
         }
         Matcher matcher = CONVERSATION_DESTINATION.matcher(destination);
         if (!matcher.matches()) {
-            return; // e.g. /user/queue/messages is scoped by the broker to this user
+            // Raw /queue/** (another session's resolved queue) and any other
+            // broker destination are not subscribable directly.
+            throw new AccessDeniedException("Subscription destination not allowed");
         }
 
         String conversationId = matcher.group(1);

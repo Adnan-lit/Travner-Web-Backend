@@ -65,6 +65,7 @@ public class OrderService {
     private final UserRepository userRepository;
     private final CartService cartService;
     private final PaymentOptions paymentOptions;
+    private final InventoryService inventoryService;
 
     /**
      * Create order from cart
@@ -93,8 +94,14 @@ public class OrderService {
         // Get cart
         CartDTO cart = cartService.getUserCart(username);
         if (cart.getTotalItems() == 0) {
-            throw new RuntimeException("Cart is empty");
+            throw new IllegalArgumentException("Your cart is empty");
         }
+
+        // Re-check each product and take its stock now, in one all-or-nothing step.
+        inventoryService.reserve(cart.getItems().stream()
+                .map(item -> new InventoryService.Line(item.getProductId(), item.getProductName(),
+                        item.getUnitPrice(), item.getQuantity() == null ? 0 : item.getQuantity()))
+                .toList());
 
         // Generate order number
         String orderNumber = generateOrderNumber();
@@ -245,10 +252,22 @@ public class OrderService {
         order.setUpdatedAt(LocalDateTime.now());
 
         order = orderRepository.save(order);
+        inventoryService.release(stockLines(order));
 
         log.info("Order cancelled: {} for user: {}", orderId, username);
 
         return convertToDTO(order);
+    }
+
+    private static List<InventoryService.Line> stockLines(OrderEntry order) {
+        if (order.getItems() == null) {
+            return List.of();
+        }
+        return order.getItems().stream()
+                .filter(item -> item.getProductId() != null && item.getQuantity() != null)
+                .map(item -> new InventoryService.Line(item.getProductId(), item.getProductName(),
+                        item.getUnitPrice(), item.getQuantity()))
+                .toList();
     }
 
     /**
@@ -548,6 +567,7 @@ public class OrderService {
         order.setCancelledBy(adminUsername);
         order.setUpdatedAt(LocalDateTime.now());
         orderRepository.save(order);
+        inventoryService.release(stockLines(order));
         
         log.info("Order {} cancelled by admin: {}", orderId, adminUsername);
         return convertToDTO(order);

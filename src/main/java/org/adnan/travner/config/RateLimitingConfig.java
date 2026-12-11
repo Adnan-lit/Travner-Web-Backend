@@ -4,6 +4,9 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.stereotype.Component;
 
+import com.github.benmanes.caffeine.cache.Expiry;
+
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
@@ -15,10 +18,22 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class RateLimitingConfig implements RateLimiter {
 
-    private final Cache<String, RateLimitEntry> rateLimitStore = Caffeine.newBuilder()
-            .expireAfter(new RateLimitExpiry())
-            .maximumSize(20_000)
-            .build();
+    private final Clock clock;
+    private final Cache<String, RateLimitEntry> rateLimitStore;
+
+    public RateLimitingConfig() {
+        this(Clock.systemUTC());
+    }
+
+    /** Test seam: the clock drives both the sliding window and cache expiry. */
+    RateLimitingConfig(Clock clock) {
+        this.clock = clock;
+        this.rateLimitStore = Caffeine.newBuilder()
+                .ticker(() -> TimeUnit.MILLISECONDS.toNanos(clock.millis()))
+                .expireAfter(new RateLimitExpiry(clock))
+                .maximumSize(20_000)
+                .build();
+    }
 
     /**
      * Check if request is within rate limit
@@ -31,25 +46,31 @@ public class RateLimitingConfig implements RateLimiter {
 
     @Override
     public RateLimitDecision allow(String key, int maxRequests, int windowMinutes) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Duration window = Duration.ofMinutes(windowMinutes);
         Instant windowStart = now.minus(window);
 
-        RateLimitEntry entry = rateLimitStore.get(key, unused -> new RateLimitEntry());
+        RateLimitEntry entry = rateLimitStore.get(key, unused -> new RateLimitEntry(now.plus(window)));
+        RateLimitDecision decision;
         synchronized (entry) {
             entry.requests.removeIf(requestTime -> requestTime.isBefore(windowStart));
 
             if (entry.requests.size() < maxRequests) {
                 entry.requests.add(now);
                 entry.nextExpiryAt = now.plus(window);
-                return RateLimitDecision.permit();
+                decision = RateLimitDecision.permit();
+            } else {
+                Instant oldestRetainedRequest = entry.requests.get(0);
+                long retryAfterSeconds = Math.max(1, Duration.between(now, oldestRetainedRequest.plus(window)).toSeconds());
+                entry.nextExpiryAt = oldestRetainedRequest.plus(window);
+                decision = RateLimitDecision.rejected(retryAfterSeconds);
             }
-
-            Instant oldestRetainedRequest = entry.requests.get(0);
-            long retryAfterSeconds = Math.max(1, Duration.between(now, oldestRetainedRequest.plus(window)).toSeconds());
-            entry.nextExpiryAt = oldestRetainedRequest.plus(window);
-            return RateLimitDecision.rejected(retryAfterSeconds);
         }
+        // Caffeine only recomputes expiry on a write. Without this put the entry
+        // kept the expiry computed at creation, so windows longer than that
+        // (e.g. 10 uploads per hour) were forgotten after about a minute.
+        rateLimitStore.asMap().replace(key, entry, entry);
+        return decision;
     }
 
     /**
@@ -122,10 +143,20 @@ public class RateLimitingConfig implements RateLimiter {
      */
     private static class RateLimitEntry {
         private final java.util.List<Instant> requests = new java.util.ArrayList<>();
-        private Instant nextExpiryAt = Instant.now().plus(Duration.ofMinutes(1));
+        private Instant nextExpiryAt;
+
+        private RateLimitEntry(Instant nextExpiryAt) {
+            this.nextExpiryAt = nextExpiryAt;
+        }
     }
 
-    private static final class RateLimitExpiry implements com.github.benmanes.caffeine.cache.Expiry<String, RateLimitEntry> {
+    private static final class RateLimitExpiry implements Expiry<String, RateLimitEntry> {
+        private final Clock clock;
+
+        private RateLimitExpiry(Clock clock) {
+            this.clock = clock;
+        }
+
         @Override
         public long expireAfterCreate(String key, RateLimitEntry value, long currentTime) {
             return nanosUntil(value);
@@ -142,7 +173,7 @@ public class RateLimitingConfig implements RateLimiter {
         }
 
         private long nanosUntil(RateLimitEntry value) {
-            long nanos = Duration.between(Instant.now(), value.nextExpiryAt).toNanos();
+            long nanos = Duration.between(clock.instant(), value.nextExpiryAt).toNanos();
             return Math.max(TimeUnit.SECONDS.toNanos(1), nanos);
         }
     }

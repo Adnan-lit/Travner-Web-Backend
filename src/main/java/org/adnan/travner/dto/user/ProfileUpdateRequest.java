@@ -26,6 +26,10 @@ public class ProfileUpdateRequest {
     private String location;
     
     private String profileImageUrl;
+
+    @jakarta.validation.constraints.Email(message = "Email must be valid")
+    @Size(max = 254, message = "Email must not exceed 254 characters")
+    private String email;
 }
 
 

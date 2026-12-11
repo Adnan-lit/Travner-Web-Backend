@@ -29,8 +29,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry config) {
-        // Enable simple broker for topics and queues
-        config.enableSimpleBroker("/topic", "/queue", "/user");
+        // Broker destinations. "/user" is deliberately not a broker prefix: user
+        // destinations are resolved by the user-destination handler into
+        // per-session "/queue/...-user{session}" destinations.
+        config.enableSimpleBroker("/topic", "/queue");
         
         // Set application destination prefix
         config.setApplicationDestinationPrefixes("/app");

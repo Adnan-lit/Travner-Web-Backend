@@ -300,6 +300,20 @@ public class UserController {
     }
 
     /**
+     * Change the signed-in user's password. Every refresh token is revoked, so
+     * other devices must sign in again.
+     */
+    @PutMapping("/password")
+    @Operation(summary = "Change password", description = "Verify the current password, set a new one and sign out other sessions")
+    public ResponseEntity<ApiResponse<Void>> changePassword(
+            @Valid @RequestBody org.adnan.travner.dto.user.ChangePasswordRequest request,
+            Authentication authentication) {
+        userService.changeUserPassword(authentication.getName(), request.getCurrentPassword(),
+                request.getNewPassword());
+        return ResponseEntity.ok(ApiResponse.success("Password changed. Please sign in again on your other devices.", null));
+    }
+
+    /**
      * Upload profile image
      */
     @PostMapping("/profile/image")

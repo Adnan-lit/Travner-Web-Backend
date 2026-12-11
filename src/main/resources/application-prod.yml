@@ -41,6 +41,9 @@ app:
   # Refresh cookies must be Secure over HTTPS in production.
   jwt:
     refresh-cookie-secure: ${JWT_REFRESH_COOKIE_SECURE:true}
+    # Set JWT_REQUIRE_STABLE_KEYS=true once the PEM keys are configured, so a
+    # missing key stops the deploy instead of signing everyone out on restart.
+    require-stable-keys: ${JWT_REQUIRE_STABLE_KEYS:false}
 
   # CORS Configuration for production - exact Vercel origins only
   cors:
