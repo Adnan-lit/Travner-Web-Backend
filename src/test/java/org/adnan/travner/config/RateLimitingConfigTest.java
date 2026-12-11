@@ -86,6 +86,36 @@ class RateLimitingConfigTest {
         assertThat(limiter.allowLogin("ip:198.51.100.14").allowed()).isTrue();
     }
 
+    @Test
+    void accountPausesAfterTenFailuresWhateverTheIp() {
+        MutableClock clock = new MutableClock();
+        RateLimitingConfig limiter = new RateLimitingConfig(clock);
+
+        for (int i = 0; i < 9; i++) {
+            limiter.recordLoginFailure("Alice");
+        }
+        assertThat(limiter.loginLockoutSeconds("alice")).isZero();
+
+        limiter.recordLoginFailure(" alice ");
+        assertThat(limiter.loginLockoutSeconds("ALICE")).isBetween(14 * 60L, 15 * 60L);
+        assertThat(limiter.loginLockoutSeconds("bob")).isZero();
+
+        clock.advance(java.time.Duration.ofMinutes(16));
+        assertThat(limiter.loginLockoutSeconds("alice")).isZero();
+    }
+
+    @Test
+    void successfulLoginClearsFailures() {
+        RateLimitingConfig limiter = new RateLimitingConfig(new MutableClock());
+        for (int i = 0; i < 10; i++) {
+            limiter.recordLoginFailure("carol");
+        }
+        assertThat(limiter.loginLockoutSeconds("carol")).isPositive();
+
+        limiter.clearLoginFailures("carol");
+        assertThat(limiter.loginLockoutSeconds("carol")).isZero();
+    }
+
     private static final class MutableClock extends java.time.Clock {
         private java.time.Instant now = java.time.Instant.parse("2026-01-01T00:00:00Z");
 

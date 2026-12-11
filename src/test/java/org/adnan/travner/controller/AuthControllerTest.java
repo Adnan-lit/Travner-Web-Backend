@@ -139,6 +139,40 @@ class AuthControllerTest {
     }
 
     @Test
+    void login_whenAccountPaused_returns429WithoutAuthenticating() throws Exception {
+        when(rateLimiter.loginLockoutSeconds("alice")).thenReturn(600L);
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(LOGIN_BODY))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "600"))
+                .andExpect(jsonPath("$.code").value("RATE_LIMITED"));
+
+        Mockito.verifyNoInteractions(authService);
+    }
+
+    @Test
+    void login_countsWrongPasswordAndClearsOnSuccess() throws Exception {
+        when(authService.login("alice", "wrong"))
+                .thenThrow(new BadCredentialsException("Invalid username or password"));
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"alice\",\"password\":\"wrong\"}"))
+                .andExpect(status().isUnauthorized());
+        verify(rateLimiter).recordLoginFailure("alice");
+
+        when(authService.login("alice", "correct"))
+                .thenReturn(new AuthService.AuthResult("signed-access-token", "raw-refresh-secret", user));
+        when(authService.toResponse(any())).thenReturn(response);
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(LOGIN_BODY))
+                .andExpect(status().isOk());
+        verify(rateLimiter).clearLoginFailures("alice");
+    }
+
+    @Test
     void login_whenRateLimited_returns429WithoutAuthenticating() throws Exception {
         when(rateLimiter.allowLogin(anyString())).thenReturn(RateLimitDecision.rejected(42));
 

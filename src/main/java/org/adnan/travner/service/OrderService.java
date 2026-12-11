@@ -77,7 +77,7 @@ public class OrderService {
         // Get user
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         // No gateway (D4): cash on delivery, or a manual wallet transfer that an admin verifies.
@@ -176,7 +176,7 @@ public class OrderService {
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         List<OrderEntry> orders = orderRepository.findByUserIdOrderByOrderedAtDesc(username);
@@ -193,11 +193,11 @@ public class OrderService {
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         OrderEntry order = orderRepository.findByIdAndUserId(new org.bson.types.ObjectId(orderId), username)
-                .orElseThrow(() -> new RuntimeException("Order not found: " + orderId));
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
 
         return convertToDTO(order);
     }
@@ -210,15 +210,15 @@ public class OrderService {
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         OrderEntry order = orderRepository.findByOrderNumber(orderNumber)
-                .orElseThrow(() -> new RuntimeException("Order not found: " + orderNumber));
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderNumber));
 
         // Verify order belongs to user
         if (!order.getUserId().equals(username)) {
-            throw new RuntimeException("Order not found: " + orderNumber);
+            throw new ResourceNotFoundException("Order not found: " + orderNumber);
         }
 
         return convertToDTO(order);
@@ -233,11 +233,11 @@ public class OrderService {
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         OrderEntry order = orderRepository.findByIdAndUserId(new org.bson.types.ObjectId(orderId), username)
-                .orElseThrow(() -> new RuntimeException("Order not found: " + orderId));
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
 
         // A buyer may cancel only before payment is confirmed.
         if (order.getStatus() != OrderEntry.OrderStatus.PENDING
@@ -346,11 +346,11 @@ public class OrderService {
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         OrderEntry order = orderRepository.findById(new org.bson.types.ObjectId(orderId))
-                .orElseThrow(() -> new RuntimeException("Order not found: " + orderId));
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
         if (isWalletPayment(order)) {
             assertAdmin(user, "confirm a mobile wallet payment for");
         } else {
@@ -384,7 +384,7 @@ public class OrderService {
     public OrderDTO rejectPayment(String username, String orderId, String note) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
         assertAdmin(user, "reject a payment for");
         OrderEntry order = orderRepository.findById(new org.bson.types.ObjectId(orderId))
@@ -508,11 +508,11 @@ public class OrderService {
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         OrderEntry order = orderRepository.findById(new org.bson.types.ObjectId(orderId))
-                .orElseThrow(() -> new RuntimeException("Order not found: " + orderId));
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
 
         // Only a seller of one of the order's items (or an admin) may fulfill it.
         assertSellerOrAdmin(user, order, "fulfill");
@@ -548,7 +548,7 @@ public class OrderService {
 
         UserEntry admin = userRepository.findByuserName(adminUsername);
         if (admin == null) {
-            throw new RuntimeException("Admin user not found: " + adminUsername);
+            throw new ResourceNotFoundException("Admin user not found: " + adminUsername);
         }
 
         // Check if user is admin
@@ -557,7 +557,7 @@ public class OrderService {
         }
 
         OrderEntry order = orderRepository.findById(new org.bson.types.ObjectId(orderId))
-                .orElseThrow(() -> new RuntimeException("Order not found: " + orderId));
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
 
         // Terminal states (including REFUNDED) cannot be cancelled.
         assertTransition(order.getStatus(), OrderEntry.OrderStatus.CANCELLED, "cancel");

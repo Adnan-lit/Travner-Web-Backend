@@ -138,6 +138,47 @@ public class RateLimitingConfig implements RateLimiter {
         return allow("ai:" + key, 10, 1);
     }
 
+    /** Failed passwords allowed per username before the account is paused. */
+    static final int LOGIN_FAILURE_LIMIT = 10;
+    /** How long failures are remembered, and so the longest pause. */
+    static final int LOGIN_FAILURE_WINDOW_MINUTES = 15;
+    /** Upper bound on remembered failures per username (memory guard). */
+    private static final int LOGIN_FAILURE_CAP = 1_000;
+
+    @Override
+    public long loginLockoutSeconds(String username) {
+        RateLimitEntry entry = rateLimitStore.getIfPresent(loginFailureKey(username));
+        if (entry == null) {
+            return 0;
+        }
+        Instant now = clock.instant();
+        Duration window = Duration.ofMinutes(LOGIN_FAILURE_WINDOW_MINUTES);
+        synchronized (entry) {
+            entry.requests.removeIf(failureTime -> failureTime.isBefore(now.minus(window)));
+            if (entry.requests.size() < LOGIN_FAILURE_LIMIT) {
+                return 0;
+            }
+            // Unlocks when enough old failures age out to drop below the limit.
+            Instant unlockAt = entry.requests.get(entry.requests.size() - LOGIN_FAILURE_LIMIT).plus(window);
+            return Math.max(1, Duration.between(now, unlockAt).toSeconds());
+        }
+    }
+
+    @Override
+    public void recordLoginFailure(String username) {
+        allow(loginFailureKey(username), LOGIN_FAILURE_CAP, LOGIN_FAILURE_WINDOW_MINUTES);
+    }
+
+    @Override
+    public void clearLoginFailures(String username) {
+        rateLimitStore.invalidate(loginFailureKey(username));
+    }
+
+    private static String loginFailureKey(String username) {
+        String normalized = username == null ? "" : username.trim().toLowerCase(java.util.Locale.ROOT);
+        return "login-fail:" + normalized;
+    }
+
     /**
      * Simple rate limit entry
      */

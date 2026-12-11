@@ -153,15 +153,9 @@ public class MediaController {
         try {
             mediaService.deleteMedia(mediaId, authentication.getName());
             return ResponseEntity.ok(ApiResponse.success("Media deleted successfully", null));
-        } catch (ForbiddenException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(ApiResponse.error("Access denied"));
-        } catch (IllegalArgumentException e) {
-            throw e; // malformed ObjectId -> 400 via GlobalExceptionHandler
         } catch (RuntimeException e) {
-            log.error("Error deleting media {}: {}", mediaId, e.getMessage());
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(ApiResponse.error("Failed to delete media"));
+            // 403 not yours, 404 missing, 400 bad id, 500 storage failure.
+            return ExceptionResponses.from(e);
         }
     }
 }

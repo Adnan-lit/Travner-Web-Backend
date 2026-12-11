@@ -1,5 +1,6 @@
 package org.adnan.travner.service;
 
+import org.adnan.travner.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.adnan.travner.dto.AddToCartRequest;
@@ -37,7 +38,7 @@ public class CartService {
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         Optional<CartEntry> cartOpt = cartRepository.findByUserId(username); // Use username instead of ObjectId
@@ -66,20 +67,20 @@ public class CartService {
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         // Verify product exists and is available
         ProductDTO product = productService.getProductById(request.getProductId())
-                .orElseThrow(() -> new RuntimeException("Product not found: " + request.getProductId()));
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + request.getProductId()));
 
         if (!product.getIsAvailable()) {
-            throw new RuntimeException("Product is not available for purchase");
+            throw new IllegalArgumentException("Product is not available for purchase");
         }
 
         // Check if product has enough stock
         if (product.getStockQuantity() != null && product.getStockQuantity() < request.getQuantity()) {
-            throw new RuntimeException("Insufficient stock. Available: " + product.getStockQuantity());
+            throw new IllegalArgumentException("Insufficient stock. Available: " + product.getStockQuantity());
         }
 
         // Get or create cart using username
@@ -125,17 +126,17 @@ public class CartService {
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         CartEntry cart = cartRepository.findByUserId(username)
-                .orElseThrow(() -> new RuntimeException("Cart not found for user: " + username));
+                .orElseThrow(() -> new ResourceNotFoundException("Cart not found for user: " + username));
 
         // Update item quantity
         boolean updated = cart.updateItemQuantity(request.getProductId(), request.getQuantity());
 
         if (!updated) {
-            throw new RuntimeException("Product not found in cart: " + request.getProductId());
+            throw new ResourceNotFoundException("Product not found in cart: " + request.getProductId());
         }
 
         // Save cart
@@ -156,16 +157,16 @@ public class CartService {
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         CartEntry cart = cartRepository.findByUserId(username)
-                .orElseThrow(() -> new RuntimeException("Cart not found for user: " + username));
+                .orElseThrow(() -> new ResourceNotFoundException("Cart not found for user: " + username));
 
         boolean removed = cart.removeItem(productId);
 
         if (!removed) {
-            throw new RuntimeException("Product not found in cart: " + productId);
+            throw new ResourceNotFoundException("Product not found in cart: " + productId);
         }
 
         // Save cart
@@ -185,11 +186,11 @@ public class CartService {
 
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         CartEntry cart = cartRepository.findByUserId(username)
-                .orElseThrow(() -> new RuntimeException("Cart not found for user: " + username));
+                .orElseThrow(() -> new ResourceNotFoundException("Cart not found for user: " + username));
 
         cart.clearCart();
 
@@ -207,7 +208,7 @@ public class CartService {
     public int getCartItemCount(String username) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {
-            throw new RuntimeException("User not found: " + username);
+            throw new ResourceNotFoundException("User not found: " + username);
         }
 
         return cartRepository.findByUserId(username)
