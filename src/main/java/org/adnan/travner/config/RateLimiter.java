@@ -30,6 +30,9 @@ public interface RateLimiter {
 
     RateLimitDecision allowAi(String key);
 
+    /** AI requests one caller may make per day; checked after {@link #allowAi}. */
+    RateLimitDecision allowAiDaily(String key);
+
     /**
      * Seconds until this account accepts password attempts again, or 0 when it
      * is not locked. Counts failures per username, so it holds even when the
