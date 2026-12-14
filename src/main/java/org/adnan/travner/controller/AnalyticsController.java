@@ -6,16 +6,19 @@ import org.adnan.travner.dto.ApiResponse;
 import org.adnan.travner.service.AnalyticsService;
 import org.adnan.travner.web.ValidObjectId;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
 
 /**
- * Analytics Controller for platform metrics and user engagement tracking
+ * Analytics Controller for platform metrics and user engagement tracking.
+ * Admin only: the data includes revenue and other users' activity.
  */
 @RestController
 @RequestMapping("/api/analytics")
+@PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 @Slf4j
 public class AnalyticsController {

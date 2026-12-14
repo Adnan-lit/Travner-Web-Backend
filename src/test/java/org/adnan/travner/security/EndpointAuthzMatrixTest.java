@@ -8,6 +8,7 @@ import org.adnan.travner.config.RateLimiter;
 import org.adnan.travner.config.SpringSecurity;
 import org.adnan.travner.controller.AdminController;
 import org.adnan.travner.controller.AdminUserController;
+import org.adnan.travner.controller.AnalyticsController;
 import org.adnan.travner.controller.CartController;
 import org.adnan.travner.controller.ChatController;
 import org.adnan.travner.controller.ItineraryController;
@@ -16,6 +17,7 @@ import org.adnan.travner.controller.OrderController;
 import org.adnan.travner.controller.PostController;
 import org.adnan.travner.controller.UserController;
 import org.adnan.travner.entry.UserEntry;
+import org.adnan.travner.service.AnalyticsService;
 import org.adnan.travner.service.CartService;
 import org.adnan.travner.service.ChatAttachmentService;
 import org.adnan.travner.service.ChatService;
@@ -69,8 +71,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * with service mocks (see {@code ObjectLevelAuthzMatrixTest}).
  */
 @WebMvcTest(controllers = {
-        AdminController.class, AdminUserController.class, CartController.class, ChatController.class,
-        ItineraryController.class, MediaController.class, OrderController.class,
+        AdminController.class, AdminUserController.class, AnalyticsController.class, CartController.class,
+        ChatController.class, ItineraryController.class, MediaController.class, OrderController.class,
         PostController.class, UserController.class
 })
 @AutoConfigureMockMvc(addFilters = true)
@@ -83,6 +85,8 @@ class EndpointAuthzMatrixTest {
     @Autowired
     private JwtEncoder jwtEncoder;
 
+    @MockBean
+    private AnalyticsService analyticsService;
     @MockBean
     private RateLimiter rateLimiter;
     @MockBean
@@ -156,7 +160,12 @@ class EndpointAuthzMatrixTest {
         return Stream.of(
                 new Endpoint("GET /api/admin/users", HttpMethod.GET, "/api/admin/users", false),
                 new Endpoint("GET /api/market/orders/admin", HttpMethod.GET, "/api/market/orders/admin", false),
-                new Endpoint("POST /api/admin/system/cache/clear", HttpMethod.POST, "/api/admin/system/cache/clear", false));
+                new Endpoint("POST /api/admin/system/cache/clear", HttpMethod.POST, "/api/admin/system/cache/clear", false),
+                new Endpoint("GET /api/analytics/overview", HttpMethod.GET, "/api/analytics/overview", false),
+                new Endpoint("GET /api/analytics/marketplace", HttpMethod.GET, "/api/analytics/marketplace", false),
+                new Endpoint("GET /api/analytics/user/{id}/activity", HttpMethod.GET,
+                        "/api/analytics/user/" + USER_A_ID + "/activity", false),
+                new Endpoint("GET /api/analytics/dashboard", HttpMethod.GET, "/api/analytics/dashboard", false));
     }
 
     @ParameterizedTest(name = "admin-only {0}")
