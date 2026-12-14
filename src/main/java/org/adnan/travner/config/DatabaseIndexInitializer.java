@@ -81,8 +81,8 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
             MongoDatabase database = mongoTemplate.getDb();
             Document hello = database == null ? null : database.runCommand(new Document("hello", 1));
             if (hello == null || hello.getString("setName") == null) {
-                log.warn("MongoDB is not a replica set. @Transactional writes (checkout, cart, follow, "
-                        + "post, order) require a replica set; see DEPLOYMENT.md. "
+                log.warn("MongoDB is not a replica set. @Transactional writes (checkout, cart, post, "
+                        + "order) require a replica set; see README, Requirements. "
                         + "This warning does not stop startup.");
             }
         } catch (Exception e) {

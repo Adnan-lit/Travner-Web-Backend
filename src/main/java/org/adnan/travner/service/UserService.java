@@ -14,6 +14,7 @@ import org.adnan.travner.repository.PostRepository;
 import org.adnan.travner.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.TransientMongoDbException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,7 +61,8 @@ public class UserService {
         return userRepository.findAll();
     }
 
-    @Transactional
+    // Not @Transactional: one insert, and the unique index settles concurrent signups with a
+    // duplicate-key error. Inside a transaction that race surfaces as a write conflict instead.
     public void saveNewUser(UserEntry user) {
         try {
             // Validate user data after canonicalizing identity fields.
@@ -112,7 +114,8 @@ public class UserService {
         return userRepository.findByuserName(IdentityNormalizer.normalizeUsername(username));
     }
 
-    @Transactional
+    // Not @Transactional: one delete, and the catch below carries on after a failed write,
+    // which a MongoDB transaction can't.
     public boolean deleteUser(UserEntry user) {
         if (user == null) {
             return false;
@@ -307,8 +310,8 @@ public class UserService {
             userRepository.save(user);
             revokeSessions(user);
             return true;
-        } catch (IllegalArgumentException e) {
-            throw e; // 400 with a safe, user-facing message
+        } catch (IllegalArgumentException | TransientMongoDbException e) {
+            throw e; // 400 with a safe, user-facing message; 409 for a write conflict
         } catch (Exception e) {
             throw new RuntimeException("Failed to change password", e);
         }
@@ -487,7 +490,8 @@ public class UserService {
      * Follow a user. Both arguments are database IDs (the caller's ID comes
      * from the JWT subject via the controller), never usernames.
      */
-    @Transactional
+    // Not @Transactional: one insert, and the DuplicateKeyException catch below carries on after
+    // a failed write, which a MongoDB transaction can't.
     public void followUser(String followerId, String userId) {
         ObjectId followerObjectId = parseUserId(followerId);
         ObjectId userObjectId = parseUserId(userId);

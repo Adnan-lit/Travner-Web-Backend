@@ -64,7 +64,8 @@ public class MediaService {
     /**
      * Upload an image to Cloudinary (or GridFS when Cloudinary is not configured)
      */
-    @Transactional
+    // Not @Transactional: a Cloudinary or GridFS upload can't roll back. The stored file is
+    // deleted below if saving the media record fails.
     public MediaDTO uploadMedia(MultipartFile file, String username, String type, String entityId) {
         // Magic bytes are the source of truth; the detected MIME is stored.
         FileValidationUtil.ValidatedMedia validated = FileValidationUtil.validateFile(file);
@@ -217,7 +218,6 @@ public class MediaService {
     /**
      * Legacy method for post-specific uploads (backward compatibility)
      */
-    @Transactional
     public MediaDTO uploadMedia(MultipartFile file, String username, String postId) {
         return uploadMedia(file, username, "post", postId);
     }

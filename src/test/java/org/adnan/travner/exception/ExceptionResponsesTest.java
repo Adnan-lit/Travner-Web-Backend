@@ -5,6 +5,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.mongodb.TransientClientSessionException;
+import org.springframework.data.mongodb.TransientMongoDbException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -78,6 +80,21 @@ class ExceptionResponsesTest {
                 body(new InvalidOrderStateException("PAID -> DRAFT")).getCode());
         assertEquals(ErrorCode.CONFLICT.value(),
                 body(new OptimisticLockingFailureException("version")).getCode());
+    }
+
+    @Test
+    void transientMongoErrorsAreConflicts() {
+        // Spring Data translates errors labelled TransientTransactionError (write conflicts) into these.
+        ResponseEntity<ApiResponse<Object>> response = ExceptionResponses.from(
+                new TransientMongoDbException("WriteConflict", new RuntimeException()));
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals(ErrorCode.CONFLICT.value(), response.getBody().getCode());
+        assertFalse(response.getBody().getMessage().contains("WriteConflict"));
+
+        ResponseEntity<ApiResponse<Object>> session = ExceptionResponses.from(
+                new TransientClientSessionException("WriteConflict", new RuntimeException()));
+        assertEquals(HttpStatus.CONFLICT, session.getStatusCode());
+        assertEquals(ErrorCode.CONFLICT.value(), session.getBody().getCode());
     }
 
     @Test
