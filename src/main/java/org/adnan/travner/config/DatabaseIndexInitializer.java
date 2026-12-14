@@ -55,6 +55,7 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
     private static final String CHAT_CONVERSATIONS = "chat_conversations";
     private static final String ORDERS = "orders";
     private static final String ACCOUNT_TOKENS = "account_tokens";
+    private static final String REFRESH_TOKENS = "refresh_tokens";
     private static final String COMMENTS = "comments";
 
     private final MongoTemplate mongoTemplate;
@@ -280,6 +281,13 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
                 new Index().on("userId", Sort.Direction.ASC).on("purpose", Sort.Direction.ASC));
         // TTL: MongoDB deletes each token once expiresAt has passed.
         ensureIndex(ACCOUNT_TOKENS, "account_tokens_expiresAt_ttl", false,
+                new Index().on("expiresAt", Sort.Direction.ASC).expire(0));
+        // Every refresh looks its token up by hash; logout and password changes find a user's tokens.
+        ensureUniqueIndex(REFRESH_TOKENS, "refresh_tokens_tokenHash_unique", "tokenHash");
+        ensureIndex(REFRESH_TOKENS, "refresh_tokens_userId_idx", false,
+                new Index().on("userId", Sort.Direction.ASC));
+        // TTL: a token, rotated ones included, is useless after expiresAt, so MongoDB deletes it then.
+        ensureIndex(REFRESH_TOKENS, "refresh_tokens_expiresAt_ttl", false,
                 new Index().on("expiresAt", Sort.Direction.ASC).expire(0));
     }
 
