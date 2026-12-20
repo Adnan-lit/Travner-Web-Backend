@@ -3,11 +3,14 @@ package org.adnan.travner.controller;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.adnan.travner.dto.ApiResponse;
+import org.adnan.travner.exception.ErrorCode;
 import org.adnan.travner.exception.ExceptionResponses;
 import org.adnan.travner.service.AIService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -303,17 +306,29 @@ public class AIController {
     }
 
     /**
-     * Health check for AI service
+     * Models the chat may use, the default first. Not charged to the AI rate limits.
+     */
+    @GetMapping("/models")
+    public ResponseEntity<ApiResponse<List<String>>> models() {
+        return ResponseEntity.ok(ApiResponse.success("Available AI models", aiService.availableModels()));
+    }
+
+    /**
+     * Whether the assistant can answer: 503 when no API key is set. The timestamps say when
+     * OpenRouter last answered and last failed, so a broken model list shows up here.
      */
     @GetMapping("/health")
-    public ResponseEntity<ApiResponse<String>> healthCheck() {
-        return ResponseEntity.ok(
-            ApiResponse.<String>builder()
-                .success(true)
-                .data("AI service is running")
-                .message("AI service health check successful")
-                .build()
-        );
+    public ResponseEntity<ApiResponse<AiHealth>> healthCheck() {
+        AiHealth health = new AiHealth(aiService.isConfigured(), aiService.availableModels(),
+                aiService.lastSuccessAt(), aiService.lastFailureAt());
+        if (!health.configured()) {
+            return ExceptionResponses.of(ErrorCode.AI_UNAVAILABLE, HttpStatus.SERVICE_UNAVAILABLE,
+                    "The travel assistant is not configured.", health);
+        }
+        return ResponseEntity.ok(ApiResponse.success("AI service is configured", health));
+    }
+
+    public record AiHealth(boolean configured, List<String> models, Instant lastSuccessAt, Instant lastFailureAt) {
     }
 }
 

@@ -27,7 +27,8 @@ All variables are documented in [`env.example`](env.example). The important ones
 | `SPRING_PROFILES_ACTIVE` | `dev` locally, `prod` in deployment. |
 | `JWT_PRIVATE_KEY_PEM`, `JWT_PUBLIC_KEY_PEM` | Set in production, otherwise tokens are invalidated on every restart. |
 | `CORS_ALLOWED_ORIGINS`, `WS_ALLOWED_ORIGINS` | Exact frontend origins. |
-| `OPENROUTER_API_KEY` | Optional; enables `/api/ai/**`. Without it those endpoints report the service as not configured. |
+| `OPENROUTER_API_KEY` | Optional; enables `/api/ai/**`. Without it those endpoints answer 503 `AI_UNAVAILABLE`. |
+| `OPENROUTER_MODELS` | Optional; comma-separated OpenRouter model IDs, default `openrouter/free`. The first is the default and the rest are fallbacks. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`, `FRONTEND_URL` | Verification and password-reset email. Leave `SMTP_HOST` empty to skip sending (logged as a warning). |
 | `PAYMENT_BKASH_NUMBER`, `PAYMENT_ROCKET_NUMBER`, `PAYMENT_NAGAD_NUMBER` | The shop's receiving number for each mobile wallet (`01XXXXXXXXX`). A wallet appears at checkout only when its number is set; buyers send money there and enter the transaction ID, and an admin confirms it from the order page. |
 | `PAYMENT_*_ACCOUNT_TYPE` | `PERSONAL` (buyers use Send Money, the default) or `MERCHANT` (buyers use Payment). |
@@ -64,12 +65,19 @@ The STOMP broker and rate limiter are in-memory, so run a **single instance**.
 
 ## AI assistant
 
-`AIService` calls OpenRouter's free models (default
-`mistralai/mistral-7b-instruct:free`). Get a key at
-<https://openrouter.ai/keys> and set `OPENROUTER_API_KEY`. Check it with:
+`AIService` calls OpenRouter with the models in `OPENROUTER_MODELS` (default
+`openrouter/free`, which routes to a currently free model). It sends the chosen
+model first and up to two others as fallbacks, which OpenRouter tries in order.
+Free model IDs come and go: if a listed model disappears, the next one answers,
+and `/api/ai/health` shows when OpenRouter last answered and last failed.
+
+Get a key at <https://openrouter.ai/keys> and set `OPENROUTER_API_KEY`. When
+OpenRouter fails, the API answers 503 with code `AI_UNAVAILABLE`, and the failure
+is not cached. Each account may send 10 AI requests a minute and 30 a day.
+`/api/ai/models` and `/api/ai/health` need a signed-in user:
 
 ```bash
-curl http://localhost:8080/api/ai/health
+curl -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:8080/api/ai/health
 ```
 
 ## Tests

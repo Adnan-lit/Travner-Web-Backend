@@ -96,6 +96,8 @@ app:
     openrouter:
       api-key: ${OPENROUTER_API_KEY:}
       base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
+      # Comma-separated; the first is the default, the rest are fallbacks (at most 3 are sent)
+      models: ${OPENROUTER_MODELS:openrouter/free}
 
 # Actuator configuration for monitoring
 management:

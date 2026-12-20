@@ -1,53 +1,80 @@
 package org.adnan.travner.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import org.adnan.travner.config.OpenRouterProperties;
+import org.adnan.travner.exception.AiUnavailableException;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.HashMap;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * AI Service for integrating with OpenRouter API for travel recommendations
- * Uses standard Java HTTP Client to avoid WebFlux/Netty dependency conflicts
+ * Uses standard Java HTTP Client to avoid WebFlux/Netty dependency conflicts.
+ *
+ * <p>Every failure throws {@link AiUnavailableException} (HTTP 503) instead of returning an
+ * apology as if it were an answer, so {@code @Cacheable} never stores a failure.
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class AIService {
 
+    /** Longest chat message accepted, to bound prompt size and token cost. */
+    static final int MAX_CHAT_MESSAGE_LENGTH = 2000;
+    /** Models sent per request: the chosen one, then fallbacks OpenRouter tries in order. */
+    private static final int MAX_MODELS_PER_REQUEST = 3;
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration RETRY_DELAY = Duration.ofSeconds(1);
+
     private final ObjectMapper objectMapper;
+    private final OpenRouterProperties properties;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(30))
             .build();
 
-    @Value("${app.ai.openrouter.api-key:}")
-    private String openRouterApiKey;
+    private volatile Instant lastSuccessAt;
+    private volatile Instant lastFailureAt;
 
-    @Value("${app.ai.openrouter.base-url:https://openrouter.ai/api/v1}")
-    private String openRouterBaseUrl;
+    public AIService(ObjectMapper objectMapper, OpenRouterProperties properties) {
+        this.objectMapper = objectMapper;
+        this.properties = properties;
+    }
 
-    /** Longest chat message accepted, to bound prompt size and token cost. */
-    static final int MAX_CHAT_MESSAGE_LENGTH = 2000;
+    /** Models a client may choose from; the first is the default. */
+    public List<String> availableModels() {
+        return properties.models();
+    }
 
-    // Free models available on OpenRouter. Clients may only choose from this
-    // list; anything else could be billed to the project's API key.
-    private static final List<String> FREE_MODELS = List.of(
-        "mistralai/mistral-7b-instruct:free",
-        "microsoft/phi-3-mini-128k-instruct:free",
-        "meta-llama/llama-3.2-3b-instruct:free",
-        "google/gemma-2-2b-it:free"
-    );
+    public boolean isConfigured() {
+        return properties.configured();
+    }
+
+    /** When OpenRouter last answered, or null if it has not yet. */
+    public Instant lastSuccessAt() {
+        return lastSuccessAt;
+    }
+
+    /** When a call to OpenRouter last failed, or null if none has. */
+    public Instant lastFailureAt() {
+        return lastFailureAt;
+    }
+
+    private String defaultModel() {
+        return properties.models().get(0);
+    }
 
     /**
      * Get travel recommendations based on user preferences
@@ -55,7 +82,7 @@ public class AIService {
     @Cacheable(value = "travelRecommendations", key = "#preferences.hashCode()")
     public String getTravelRecommendations(TravelPreferences preferences) {
         String prompt = buildTravelRecommendationPrompt(preferences);
-        return callOpenRouterAPI(prompt, FREE_MODELS.get(0));
+        return callOpenRouterAPI(prompt, defaultModel());
     }
 
     /**
@@ -64,7 +91,7 @@ public class AIService {
     @Cacheable(value = "itinerarySuggestions", key = "#destination + '_' + #duration + '_' + #interests.hashCode()")
     public String getItinerarySuggestions(String destination, int duration, List<String> interests) {
         String prompt = buildItineraryPrompt(destination, duration, interests);
-        return callOpenRouterAPI(prompt, FREE_MODELS.get(1));
+        return callOpenRouterAPI(prompt, defaultModel());
     }
 
     /**
@@ -73,7 +100,7 @@ public class AIService {
     @Cacheable(value = "travelBuddySuggestions", key = "#userProfile.hashCode()")
     public String getTravelBuddySuggestions(TravelBuddyProfile userProfile) {
         String prompt = buildTravelBuddyPrompt(userProfile);
-        return callOpenRouterAPI(prompt, FREE_MODELS.get(2));
+        return callOpenRouterAPI(prompt, defaultModel());
     }
 
     /**
@@ -82,7 +109,7 @@ public class AIService {
     @Cacheable(value = "foodRecommendations", key = "#destination + '_' + #dietaryRestrictions.hashCode()")
     public String getFoodRecommendations(String destination, List<String> dietaryRestrictions) {
         String prompt = buildFoodRecommendationPrompt(destination, dietaryRestrictions);
-        return callOpenRouterAPI(prompt, FREE_MODELS.get(3));
+        return callOpenRouterAPI(prompt, defaultModel());
     }
 
     /**
@@ -91,7 +118,7 @@ public class AIService {
     @Cacheable(value = "budgetTips", key = "#destination + '_' + #budget")
     public String getBudgetTravelTips(String destination, double budget) {
         String prompt = buildBudgetTipsPrompt(destination, budget);
-        return callOpenRouterAPI(prompt, FREE_MODELS.get(0));
+        return callOpenRouterAPI(prompt, defaultModel());
     }
 
     /**
@@ -100,7 +127,7 @@ public class AIService {
     @Cacheable(value = "culturalInsights", key = "#destination")
     public String getCulturalInsights(String destination) {
         String prompt = buildCulturalInsightsPrompt(destination);
-        return callOpenRouterAPI(prompt, FREE_MODELS.get(1));
+        return callOpenRouterAPI(prompt, defaultModel());
     }
 
     /**
@@ -109,7 +136,7 @@ public class AIService {
     @Cacheable(value = "weatherInfo", key = "#destination")
     public String getWeatherAndBestTimeInfo(String destination) {
         String prompt = buildWeatherInfoPrompt(destination);
-        return callOpenRouterAPI(prompt, FREE_MODELS.get(2));
+        return callOpenRouterAPI(prompt, defaultModel());
     }
 
     /**
@@ -118,7 +145,7 @@ public class AIService {
     @Cacheable(value = "safetyTips", key = "#destination")
     public String getSafetyTips(String destination) {
         String prompt = buildSafetyTipsPrompt(destination);
-        return callOpenRouterAPI(prompt, FREE_MODELS.get(3));
+        return callOpenRouterAPI(prompt, defaultModel());
     }
 
     /**
@@ -127,7 +154,7 @@ public class AIService {
     @Cacheable(value = "transportationInfo", key = "#destination")
     public String getTransportationInfo(String destination) {
         String prompt = buildTransportationPrompt(destination);
-        return callOpenRouterAPI(prompt, FREE_MODELS.get(0));
+        return callOpenRouterAPI(prompt, defaultModel());
     }
 
     /**
@@ -138,8 +165,8 @@ public class AIService {
             throw new IllegalArgumentException(
                     "message must be at most " + MAX_CHAT_MESSAGE_LENGTH + " characters");
         }
-        String chosenModel = (model == null || model.isBlank()) ? FREE_MODELS.get(0) : model;
-        if (!FREE_MODELS.contains(chosenModel)) {
+        String chosenModel = (model == null || model.isBlank()) ? defaultModel() : model;
+        if (!availableModels().contains(chosenModel)) {
             throw new IllegalArgumentException("Unsupported model: " + chosenModel);
         }
         return callOpenRouterAPI(userMessage, chosenModel);
@@ -151,97 +178,120 @@ public class AIService {
     @Cacheable(value = "accommodationRecommendations", key = "#destination + '_' + #budget + '_' + #accommodationType")
     public String getAccommodationRecommendations(String destination, double budget, String accommodationType) {
         String prompt = buildAccommodationPrompt(destination, budget, accommodationType);
-        return callOpenRouterAPI(prompt, FREE_MODELS.get(1));
+        return callOpenRouterAPI(prompt, defaultModel());
     }
 
     /**
-     * Call OpenRouter API using standard Java HTTP Client
+     * Call OpenRouter API using standard Java HTTP Client. Retries once, after a second, on a
+     * 5xx status or an I/O error; any other failure throws {@link AiUnavailableException}.
+     * Logs status codes only: never the prompt or the reply.
      */
     private String callOpenRouterAPI(String prompt, String model) {
-        if (openRouterApiKey == null || openRouterApiKey.isEmpty()) {
-            return "AI service is not configured. Please add OPENROUTER_API_KEY to your environment variables.";
+        if (!properties.configured()) {
+            throw new AiUnavailableException("OPENROUTER_API_KEY is not set");
         }
 
+        Map<String, Object> requestBody = new LinkedHashMap<>();
+        // OpenRouter tries these in order until one answers; there is no separate "model" field.
+        requestBody.put("models", modelsFor(model));
+        requestBody.put("messages", List.of(
+            Map.of("role", "system", "content", "You are a Bangladesh travel guide bot providing helpful travel advice."),
+            Map.of("role", "user", "content", prompt)
+        ));
+        requestBody.put("max_tokens", 1000);
+        requestBody.put("temperature", 0.7);
+
+        String requestBodyJson;
         try {
-            Map<String, Object> requestBody = new HashMap<>();
-            requestBody.put("model", model);
-            requestBody.put("messages", List.of(
-                Map.of("role", "system", "content", "You are a Bangladesh travel guide bot providing helpful travel advice."),
-                Map.of("role", "user", "content", prompt)
-            ));
-            requestBody.put("max_tokens", 1000);
-            requestBody.put("temperature", 0.7);
-
-            String requestBodyJson = objectMapper.writeValueAsString(requestBody);
-
-            HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(openRouterBaseUrl + "/chat/completions"))
-                .header("Authorization", "Bearer " + openRouterApiKey)
-                .header("Content-Type", "application/json")
-                .header("HTTP-Referer", "https://travner.com")
-                .header("X-Title", "Travner AI Assistant")
-                .timeout(Duration.ofSeconds(60))
-                .POST(HttpRequest.BodyPublishers.ofString(requestBodyJson))
-                .build();
-
-            int maxRetries = 3;
-            int retryDelay = 2000; // 2 seconds
-
-            for (int attempt = 1; attempt <= maxRetries; attempt++) {
-                try {
-                    HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-                    
-                    if (response.statusCode() == 200) {
-                        return parseOpenRouterResponse(response.body());
-                    } else if (response.statusCode() >= 500 && attempt < maxRetries) {
-                        // Retry on server errors
-                        log.warn("OpenRouter API returned {} on attempt {}, retrying...", response.statusCode(), attempt);
-                        Thread.sleep(retryDelay * attempt);
-                        continue;
-                    } else {
-                        log.error("OpenRouter API Error: Status {}, Body: {}", response.statusCode(), response.body());
-                        return "Sorry, I'm currently experiencing technical difficulties. Please try again later.";
-                    }
-                } catch (java.io.IOException | InterruptedException e) {
-                    if (attempt < maxRetries) {
-                        log.warn("Network error on attempt {}, retrying...", attempt, e);
-                        Thread.sleep(retryDelay * attempt);
-                        continue;
-                    }
-                    throw e;
-                }
-            }
-
-            return "Sorry, I'm currently unavailable after multiple retry attempts. Please try again later.";
-
-        } catch (Exception e) {
-            log.error("Error calling OpenRouter API", e);
-            return "Sorry, I encountered an error processing your request. Please try again.";
+            requestBodyJson = objectMapper.writeValueAsString(requestBody);
+        } catch (JsonProcessingException e) {
+            throw failure("Could not build the OpenRouter request", e);
         }
+
+        HttpRequest request = HttpRequest.newBuilder()
+            .uri(URI.create(properties.baseUrl() + "/chat/completions"))
+            .header("Authorization", "Bearer " + properties.apiKey())
+            .header("Content-Type", "application/json")
+            .header("HTTP-Referer", "https://travner.com")
+            .header("X-Title", "Travner AI Assistant")
+            .timeout(REQUEST_TIMEOUT)
+            .POST(HttpRequest.BodyPublishers.ofString(requestBodyJson))
+            .build();
+
+        for (int attempt = 1; ; attempt++) {
+            boolean lastAttempt = attempt == 2;
+            try {
+                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                int status = response.statusCode();
+                if (status == 200) {
+                    String answer = parseOpenRouterResponse(response.body());
+                    lastSuccessAt = Instant.now();
+                    return answer;
+                }
+                if (status >= 500 && !lastAttempt) {
+                    log.warn("OpenRouter answered {}; retrying once", status);
+                    pauseBeforeRetry();
+                    continue;
+                }
+                throw failure("OpenRouter answered " + status, null);
+            } catch (IOException e) {
+                if (!lastAttempt) {
+                    log.warn("Could not reach OpenRouter ({}); retrying once", e.getClass().getSimpleName());
+                    pauseBeforeRetry();
+                    continue;
+                }
+                throw failure("Could not reach OpenRouter", e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw failure("Interrupted while waiting for OpenRouter", e);
+            }
+        }
+    }
+
+    /** The chosen model first, then the other configured ones, at most {@link #MAX_MODELS_PER_REQUEST}. */
+    private List<String> modelsFor(String model) {
+        List<String> ordered = new ArrayList<>();
+        ordered.add(model);
+        for (String fallback : properties.models()) {
+            if (ordered.size() == MAX_MODELS_PER_REQUEST) {
+                break;
+            }
+            if (!fallback.equals(model)) {
+                ordered.add(fallback);
+            }
+        }
+        return ordered;
+    }
+
+    private void pauseBeforeRetry() {
+        try {
+            Thread.sleep(RETRY_DELAY.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw failure("Interrupted while waiting to retry OpenRouter", e);
+        }
+    }
+
+    private AiUnavailableException failure(String reason, Throwable cause) {
+        lastFailureAt = Instant.now();
+        log.warn("AI request failed: {}", reason);
+        return new AiUnavailableException(reason, cause);
     }
 
     /**
      * Parse OpenRouter API response
      */
     private String parseOpenRouterResponse(String responseBody) {
+        JsonNode content;
         try {
-            JsonNode response = objectMapper.readTree(responseBody);
-            JsonNode choices = response.get("choices");
-            
-            if (choices != null && choices.isArray() && choices.size() > 0) {
-                JsonNode message = choices.get(0).get("message");
-                if (message != null && message.has("content")) {
-                    return message.get("content").asText();
-                }
-            }
-            
-            log.error("Unexpected response format from OpenRouter: {}", responseBody);
-            return "Sorry, I couldn't process the response. Please try again.";
-            
-        } catch (Exception e) {
-            log.error("Error parsing AI response", e);
-            return "Sorry, I encountered an error parsing the response. Please try again.";
+            content = objectMapper.readTree(responseBody).path("choices").path(0).path("message").path("content");
+        } catch (JsonProcessingException e) {
+            throw failure("OpenRouter sent a reply that is not JSON", e);
         }
+        if (!content.isTextual() || content.asText().isBlank()) {
+            throw failure("OpenRouter sent no answer", null);
+        }
+        return content.asText();
     }
 
     private String buildTravelRecommendationPrompt(TravelPreferences preferences) {

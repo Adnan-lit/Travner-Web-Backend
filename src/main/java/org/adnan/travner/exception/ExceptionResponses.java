@@ -92,6 +92,12 @@ public final class ExceptionResponses {
             return of(ErrorCode.CONFLICT, HttpStatus.CONFLICT,
                     "Someone else changed this at the same time. Please try again.");
         }
+        if (cause instanceof AiUnavailableException) {
+            // The message names a status or failure kind, never the prompt.
+            log.warn("AI provider unavailable [trace={}]: {}", traceId(), cause.getMessage());
+            return of(ErrorCode.AI_UNAVAILABLE, HttpStatus.SERVICE_UNAVAILABLE,
+                    "The travel assistant is unavailable right now. Please try again in a minute.");
+        }
         if (cause instanceof ResourceNotFoundException) {
             log.warn("Resource not found [trace={}]: {}", traceId(), cause.getMessage());
             return of(ErrorCode.RESOURCE_NOT_FOUND, HttpStatus.NOT_FOUND, "Resource not found");

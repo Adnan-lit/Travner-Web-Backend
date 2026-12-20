@@ -98,6 +98,15 @@ class ExceptionResponsesTest {
     }
 
     @Test
+    void aiUnavailableIs503() {
+        ResponseEntity<ApiResponse<Object>> response = ExceptionResponses.from(
+                new AiUnavailableException("OpenRouter answered 404"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        assertEquals(ErrorCode.AI_UNAVAILABLE.value(), response.getBody().getCode());
+        assertFalse(response.getBody().getMessage().contains("404"));
+    }
+
+    @Test
     void illegalArgumentMapsTo400WithClientMessage() {
         ResponseEntity<ApiResponse<Object>> response =
                 ExceptionResponses.from(new IllegalArgumentException("page must be zero or greater"));

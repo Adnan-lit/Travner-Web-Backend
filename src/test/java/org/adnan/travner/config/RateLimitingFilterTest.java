@@ -119,6 +119,19 @@ class RateLimitingFilterTest {
         verify(rateLimiter, never()).allowAiDaily(anyString());
     }
 
+    @Test
+    void aiModelListIsNotChargedToTheAiQuota() throws Exception {
+        signIn();
+        when(rateLimiter.allowApi("user:u1")).thenReturn(RateLimitDecision.permit());
+
+        MockFilterChain chain = new MockFilterChain();
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/ai/models"), new MockHttpServletResponse(), chain);
+
+        assertNotNull(chain.getRequest());
+        verify(rateLimiter, never()).allowAi(anyString());
+        verify(rateLimiter, never()).allowAiDaily(anyString());
+    }
+
     private static void signIn() {
         UserPrincipal alice = new UserPrincipal("u1", "alice", null, "alice@example.com", List.of("USER"), true);
         SecurityContextHolder.getContext()

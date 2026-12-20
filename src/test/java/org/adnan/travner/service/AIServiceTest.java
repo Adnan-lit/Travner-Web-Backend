@@ -1,16 +1,39 @@
 package org.adnan.travner.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.adnan.travner.config.OpenRouterProperties;
+import org.adnan.travner.exception.AiUnavailableException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AIServiceTest {
 
-    // No API key is configured, so an accepted request returns the
-    // "not configured" message without any network call.
-    private final AIService aiService = new AIService(new ObjectMapper());
+    private static final List<String> MODELS = List.of("openrouter/free", "example/backup-model:free");
+
+    private final ObjectMapper json = new ObjectMapper();
+    private OpenRouterStub openRouter;
+    private AIService aiService;
+
+    @BeforeEach
+    void startStub() {
+        openRouter = OpenRouterStub.start();
+        aiService = service("test-key");
+    }
+
+    @AfterEach
+    void stopStub() {
+        openRouter.stop();
+    }
 
     @Test
     void rejectsModelsOutsideTheFreeAllowlist() {
@@ -19,12 +42,13 @@ class AIServiceTest {
                 .hasMessageContaining("Unsupported model");
         assertThatThrownBy(() -> aiService.chat("hello", "mistralai/mistral-7b-instruct"))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThat(openRouter.requests()).isZero();
     }
 
     @Test
     void acceptsAllowlistedAndDefaultModels() {
-        assertThat(aiService.chat("hello", "google/gemma-2-2b-it:free")).contains("not configured");
-        assertThat(aiService.chat("hello", null)).contains("not configured");
+        assertThat(aiService.chat("hello", "example/backup-model:free")).isEqualTo("Visit Sylhet");
+        assertThat(aiService.chat("hello", null)).isEqualTo("Visit Sylhet");
     }
 
     @Test
@@ -33,5 +57,63 @@ class AIServiceTest {
 
         assertThatThrownBy(() -> aiService.chat(tooLong, null))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void sendsConfiguredModelsAsFallbackList() throws Exception {
+        assertThat(aiService.chat("Where should I go?", null)).isEqualTo("Visit Sylhet");
+
+        JsonNode request = json.readTree(openRouter.lastBody());
+        assertThat(texts(request.get("models"))).containsExactly("openrouter/free", "example/backup-model:free");
+        assertThat(request.has("model")).isFalse();
+        JsonNode messages = request.get("messages");
+        assertThat(messages.get(messages.size() - 1).get("content").asText()).isEqualTo("Where should I go?");
+        assertThat(openRouter.lastAuthorization()).isEqualTo("Bearer test-key");
+        assertThat(aiService.lastSuccessAt()).isNotNull();
+    }
+
+    @Test
+    void chosenModelGoesFirst() throws Exception {
+        aiService.chat("hi", "example/backup-model:free");
+
+        JsonNode request = json.readTree(openRouter.lastBody());
+        assertThat(texts(request.get("models"))).containsExactly("example/backup-model:free", "openrouter/free");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {404, 429, 500})
+    void upstreamErrorsBecomeAiUnavailable(int status) {
+        openRouter.reply(status, "{\"error\":{\"code\":" + status + ",\"message\":\"No endpoints found\"}}");
+
+        assertThatThrownBy(() -> aiService.chat("hi", null)).isInstanceOf(AiUnavailableException.class);
+        assertThat(aiService.lastFailureAt()).isNotNull();
+        // One retry, and only for a server error
+        assertThat(openRouter.requests()).isEqualTo(status >= 500 ? 2 : 1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"not json", "{\"choices\":[]}"})
+    void unreadableAnswerIsAiUnavailable(String body) {
+        openRouter.reply(200, body);
+
+        assertThatThrownBy(() -> aiService.chat("hi", null)).isInstanceOf(AiUnavailableException.class);
+    }
+
+    @Test
+    void missingApiKeyIsUnavailableWithoutCallingOpenRouter() {
+        AIService unconfigured = service("");
+
+        assertThatThrownBy(() -> unconfigured.chat("hi", null)).isInstanceOf(AiUnavailableException.class);
+        assertThat(openRouter.requests()).isZero();
+    }
+
+    private AIService service(String apiKey) {
+        return new AIService(json, new OpenRouterProperties(apiKey, openRouter.baseUrl(), MODELS));
+    }
+
+    private static List<String> texts(JsonNode array) {
+        List<String> values = new ArrayList<>();
+        array.forEach(node -> values.add(node.asText()));
+        return values;
     }
 }

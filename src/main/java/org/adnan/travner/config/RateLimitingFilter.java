@@ -97,7 +97,8 @@ public class RateLimitingFilter implements Filter {
             return rateLimiter.allowLogin(clientId);
         } else if (path.startsWith("/api/media/upload") || path.startsWith("/api/chat/upload")) {
             return rateLimiter.allowUpload(clientId);
-        } else if (path.startsWith("/api/ai/") && !path.equals("/api/ai/health")) {
+        } else if (path.startsWith("/api/ai/") && !path.equals("/api/ai/health")
+                && !path.equals("/api/ai/models")) {
             // Per minute first: a request it refuses must not spend the daily quota.
             RateLimitDecision perMinute = rateLimiter.allowAi(clientId);
             return perMinute.allowed() ? rateLimiter.allowAiDaily(clientId) : perMinute;
