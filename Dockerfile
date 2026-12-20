@@ -13,7 +13,7 @@ RUN mvn -B -q package -DskipTests && cp target/*.jar app.jar
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 # Set before the training run below so the archive is recorded with the same JVM flags.
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Duser.timezone=UTC"
 
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
 COPY --from=build /build/app.jar /tmp/app.jar
