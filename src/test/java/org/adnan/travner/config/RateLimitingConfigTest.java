@@ -105,6 +105,24 @@ class RateLimitingConfigTest {
     }
 
     @Test
+    void aiDailyCapAllowsThirtyPerDay() {
+        MutableClock clock = new MutableClock();
+        RateLimitingConfig limiter = new RateLimitingConfig(clock);
+
+        for (int i = 0; i < 30; i++) {
+            assertThat(limiter.allowAiDaily("user:u1").allowed()).isTrue();
+            clock.advance(java.time.Duration.ofMinutes(10)); // 30 calls over 5 hours: still one day
+        }
+        RateLimitDecision denied = limiter.allowAiDaily("user:u1");
+        assertThat(denied.allowed()).isFalse();
+        assertThat(denied.retryAfterSeconds()).isPositive();
+        assertThat(limiter.allowAiDaily("user:u2").allowed()).isTrue();
+
+        clock.advance(java.time.Duration.ofHours(24));
+        assertThat(limiter.allowAiDaily("user:u1").allowed()).isTrue();
+    }
+
+    @Test
     void successfulLoginClearsFailures() {
         RateLimitingConfig limiter = new RateLimitingConfig(new MutableClock());
         for (int i = 0; i < 10; i++) {

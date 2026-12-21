@@ -138,6 +138,14 @@ public class RateLimitingConfig implements RateLimiter {
         return allow("ai:" + key, 10, 1);
     }
 
+    /** AI requests one caller may make per day: every call spends the shared OpenRouter quota. */
+    static final int AI_DAILY_LIMIT = 30;
+
+    @Override
+    public RateLimitDecision allowAiDaily(String key) {
+        return allow("ai-day:" + key, AI_DAILY_LIMIT, 24 * 60);
+    }
+
     /** Failed passwords allowed per username before the account is paused. */
     static final int LOGIN_FAILURE_LIMIT = 10;
     /** How long failures are remembered, and so the longest pause. */

@@ -17,6 +17,7 @@ public enum ErrorCode {
     CONFLICT("CONFLICT"),
     DUPLICATE_USER("DUPLICATE_USER"),
     RATE_LIMITED("RATE_LIMITED"),
+    AI_UNAVAILABLE("AI_UNAVAILABLE"),
     INTERNAL_ERROR("INTERNAL_ERROR");
 
     private final String value;

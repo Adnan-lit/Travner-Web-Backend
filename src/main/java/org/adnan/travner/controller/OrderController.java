@@ -12,6 +12,7 @@ import org.adnan.travner.exception.ResourceNotFoundException;
 import org.adnan.travner.service.OrderService;
 import org.adnan.travner.web.ValidObjectId;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.mongodb.TransientMongoDbException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -53,7 +54,8 @@ public class OrderController {
             return ResponseEntity.status(HttpStatus.CREATED)
                     .body(ApiResponse.success("Order created successfully", order));
         } catch (ForbiddenException | ResourceNotFoundException | IllegalArgumentException
-                 | InvalidOrderStateException | OptimisticLockingFailureException e) {
+                 | InvalidOrderStateException | OptimisticLockingFailureException
+                 | TransientMongoDbException e) {
             throw e; // mapped centrally to 403/404/400/409
         } catch (RuntimeException e) {
             log.error("Error creating order for user: {}", authentication.getName(), e);
@@ -83,7 +85,8 @@ public class OrderController {
             List<OrderDTO> orders = orderService.getUserOrders(authentication.getName());
             return ResponseEntity.ok(ApiResponse.success("Orders retrieved successfully", orders));
         } catch (ForbiddenException | ResourceNotFoundException | IllegalArgumentException
-                 | InvalidOrderStateException | OptimisticLockingFailureException e) {
+                 | InvalidOrderStateException | OptimisticLockingFailureException
+                 | TransientMongoDbException e) {
             throw e;
         } catch (Exception e) {
             log.error("Error getting orders for user: {}", authentication.getName(), e);
@@ -113,7 +116,8 @@ public class OrderController {
             OrderDTO order = orderService.getOrderById(authentication.getName(), orderId);
             return ResponseEntity.ok(ApiResponse.success("Order retrieved successfully", order));
         } catch (ForbiddenException | ResourceNotFoundException | IllegalArgumentException
-                 | InvalidOrderStateException | OptimisticLockingFailureException e) {
+                 | InvalidOrderStateException | OptimisticLockingFailureException
+                 | TransientMongoDbException e) {
             throw e;
         } catch (RuntimeException e) {
             log.error("Error getting order {} for user: {}", orderId, authentication.getName(), e);
@@ -147,7 +151,8 @@ public class OrderController {
             OrderDTO order = orderService.getOrderByOrderNumber(authentication.getName(), orderNumber);
             return ResponseEntity.ok(ApiResponse.success("Order retrieved successfully", order));
         } catch (ForbiddenException | ResourceNotFoundException | IllegalArgumentException
-                 | InvalidOrderStateException | OptimisticLockingFailureException e) {
+                 | InvalidOrderStateException | OptimisticLockingFailureException
+                 | TransientMongoDbException e) {
             throw e;
         } catch (RuntimeException e) {
             log.error("Error getting order {} for user: {}", orderNumber, authentication.getName(), e);
@@ -181,7 +186,8 @@ public class OrderController {
             OrderDTO order = orderService.cancelOrder(authentication.getName(), orderId);
             return ResponseEntity.ok(ApiResponse.success("Order cancelled successfully", order));
         } catch (ForbiddenException | ResourceNotFoundException | IllegalArgumentException
-                 | InvalidOrderStateException | OptimisticLockingFailureException e) {
+                 | InvalidOrderStateException | OptimisticLockingFailureException
+                 | TransientMongoDbException e) {
             throw e;
         } catch (RuntimeException e) {
             log.error("Error cancelling order {} for user: {}", orderId, authentication.getName(), e);
@@ -212,7 +218,8 @@ public class OrderController {
             OrderDTO order = orderService.confirmPayment(authentication.getName(), orderId);
             return ResponseEntity.ok(ApiResponse.success("Payment confirmed", order));
         } catch (ForbiddenException | ResourceNotFoundException | IllegalArgumentException
-                 | InvalidOrderStateException | OptimisticLockingFailureException e) {
+                 | InvalidOrderStateException | OptimisticLockingFailureException
+                 | TransientMongoDbException e) {
             throw e;
         } catch (Exception e) {
             log.error("Error confirming payment for order {} by user: {}",
@@ -267,7 +274,8 @@ public class OrderController {
             OrderDTO order = orderService.fulfillOrder(authentication.getName(), orderId);
             return ResponseEntity.ok(ApiResponse.success("Order fulfilled successfully", order));
         } catch (ForbiddenException | ResourceNotFoundException | IllegalArgumentException
-                 | InvalidOrderStateException | OptimisticLockingFailureException e) {
+                 | InvalidOrderStateException | OptimisticLockingFailureException
+                 | TransientMongoDbException e) {
             throw e;
         } catch (Exception e) {
             log.error("Error fulfilling order {} for user: {}", orderId, authentication.getName(), e);
@@ -292,7 +300,8 @@ public class OrderController {
             List<OrderDTO> orders = orderService.getAllOrders();
             return ResponseEntity.ok(ApiResponse.success("Orders retrieved successfully", orders));
         } catch (ForbiddenException | ResourceNotFoundException | IllegalArgumentException
-                 | InvalidOrderStateException | OptimisticLockingFailureException e) {
+                 | InvalidOrderStateException | OptimisticLockingFailureException
+                 | TransientMongoDbException e) {
             throw e;
         } catch (Exception e) {
             log.error("Error retrieving all orders for user: {}", authentication.getName(), e);
@@ -318,7 +327,8 @@ public class OrderController {
             OrderDTO order = orderService.adminCancelOrder(authentication.getName(), orderId);
             return ResponseEntity.ok(ApiResponse.success("Order cancelled by admin successfully", order));
         } catch (ForbiddenException | ResourceNotFoundException | IllegalArgumentException
-                 | InvalidOrderStateException | OptimisticLockingFailureException e) {
+                 | InvalidOrderStateException | OptimisticLockingFailureException
+                 | TransientMongoDbException e) {
             throw e;
         } catch (Exception e) {
             log.error("Error admin cancelling order {} for user: {}", orderId, authentication.getName(), e);

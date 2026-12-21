@@ -55,6 +55,7 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
     private static final String CHAT_CONVERSATIONS = "chat_conversations";
     private static final String ORDERS = "orders";
     private static final String ACCOUNT_TOKENS = "account_tokens";
+    private static final String REFRESH_TOKENS = "refresh_tokens";
     private static final String COMMENTS = "comments";
 
     private final MongoTemplate mongoTemplate;
@@ -81,8 +82,8 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
             MongoDatabase database = mongoTemplate.getDb();
             Document hello = database == null ? null : database.runCommand(new Document("hello", 1));
             if (hello == null || hello.getString("setName") == null) {
-                log.warn("MongoDB is not a replica set. @Transactional writes (checkout, cart, follow, "
-                        + "post, order) require a replica set; see DEPLOYMENT.md. "
+                log.warn("MongoDB is not a replica set. @Transactional writes (checkout, cart, post, "
+                        + "order) require a replica set; see README, Requirements. "
                         + "This warning does not stop startup.");
             }
         } catch (Exception e) {
@@ -280,6 +281,13 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
                 new Index().on("userId", Sort.Direction.ASC).on("purpose", Sort.Direction.ASC));
         // TTL: MongoDB deletes each token once expiresAt has passed.
         ensureIndex(ACCOUNT_TOKENS, "account_tokens_expiresAt_ttl", false,
+                new Index().on("expiresAt", Sort.Direction.ASC).expire(0));
+        // Every refresh looks its token up by hash; logout and password changes find a user's tokens.
+        ensureUniqueIndex(REFRESH_TOKENS, "refresh_tokens_tokenHash_unique", "tokenHash");
+        ensureIndex(REFRESH_TOKENS, "refresh_tokens_userId_idx", false,
+                new Index().on("userId", Sort.Direction.ASC));
+        // TTL: a token, rotated ones included, is useless after expiresAt, so MongoDB deletes it then.
+        ensureIndex(REFRESH_TOKENS, "refresh_tokens_expiresAt_ttl", false,
                 new Index().on("expiresAt", Sort.Direction.ASC).expire(0));
     }
 

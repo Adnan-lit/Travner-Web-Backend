@@ -9,8 +9,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
+import org.adnan.travner.security.UserPrincipal;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -76,6 +79,13 @@ public class RateLimitingFilter implements Filter {
     }
 
     private String getClientIdentifier(HttpServletRequest request) {
+        // Spring Security has already authenticated the request (its filters run first), so a
+        // signed-in caller gets one bucket per account whatever X-Forwarded-For claims.
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof UserPrincipal principal
+                && principal.getId() != null && !principal.getId().isBlank()) {
+            return "user:" + principal.getId();
+        }
         return "ip:" + clientAddressResolver.resolveClientIp(request);
     }
 
@@ -87,8 +97,11 @@ public class RateLimitingFilter implements Filter {
             return rateLimiter.allowLogin(clientId);
         } else if (path.startsWith("/api/media/upload") || path.startsWith("/api/chat/upload")) {
             return rateLimiter.allowUpload(clientId);
-        } else if (path.startsWith("/api/ai/") && !path.equals("/api/ai/health")) {
-            return rateLimiter.allowAi(clientId);
+        } else if (path.startsWith("/api/ai/") && !path.equals("/api/ai/health")
+                && !path.equals("/api/ai/models")) {
+            // Per minute first: a request it refuses must not spend the daily quota.
+            RateLimitDecision perMinute = rateLimiter.allowAi(clientId);
+            return perMinute.allowed() ? rateLimiter.allowAiDaily(clientId) : perMinute;
         } else if (path.startsWith("/api/chat/") || path.startsWith("/ws/")) {
             return rateLimiter.allowChat(clientId);
         } else {

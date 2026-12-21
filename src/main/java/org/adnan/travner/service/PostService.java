@@ -297,7 +297,8 @@ public class PostService {
         return postRepository.count();
     }
 
-    @Transactional
+    // Not @Transactional: the DuplicateKeyException recovery below carries on after a failed
+    // write, which a MongoDB transaction can't. Totals are recounted from post_votes on every vote.
     public PostDTO updateVote(String id, String username, boolean isUpvote) {
         UserEntry user = userRepository.findByuserName(username);
         if (user == null) {

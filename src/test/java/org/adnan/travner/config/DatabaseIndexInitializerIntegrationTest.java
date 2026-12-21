@@ -12,6 +12,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.IndexInfo;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -33,7 +34,7 @@ class DatabaseIndexInitializerIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void cleanCollections() {
         List.of("users", "carts", "follows", "post_votes", "posts", "products",
-                "chat_messages", "chat_conversations", "orders")
+                "chat_messages", "chat_conversations", "orders", "refresh_tokens")
                 .forEach(mongoTemplate::dropCollection);
     }
 
@@ -77,6 +78,18 @@ class DatabaseIndexInitializerIntegrationTest extends BaseIntegrationTest {
         assertIndex("orders", "orders_userId_orderedAt_idx");
         assertIndex("orders", "orders_payment_method_transactionId_idx");
         assertIndex("orders", "orders_itemsSellerId_status_idx");
+    }
+
+    @Test
+    void indexesRefreshTokensAndExpiresThem() {
+        initializer.run(null);
+
+        assertTrue(uniqueNames("refresh_tokens").contains("refresh_tokens_tokenHash_unique"));
+        assertIndex("refresh_tokens", "refresh_tokens_userId_idx");
+        IndexInfo ttl = mongoTemplate.indexOps("refresh_tokens").getIndexInfo().stream()
+                .filter(index -> "refresh_tokens_expiresAt_ttl".equals(index.getName()))
+                .findFirst().orElseThrow();
+        assertEquals(Duration.ZERO, ttl.getExpireAfter().orElseThrow());
     }
 
     @Test

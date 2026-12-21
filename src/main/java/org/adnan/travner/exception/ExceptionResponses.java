@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.mongodb.TransientMongoDbException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.ResponseEntity;
@@ -83,6 +84,19 @@ public final class ExceptionResponses {
             log.warn("Concurrent modification [trace={}]", traceId());
             return of(ErrorCode.CONFLICT, HttpStatus.CONFLICT,
                     "Order was modified concurrently; reload and retry");
+        }
+        // A write conflict aborted the MongoDB transaction (TransientTransactionError). Not all of
+        // TransientDataAccessException: that also covers query timeouts.
+        if (cause instanceof TransientMongoDbException) {
+            log.warn("Transaction write conflict [trace={}]", traceId());
+            return of(ErrorCode.CONFLICT, HttpStatus.CONFLICT,
+                    "Someone else changed this at the same time. Please try again.");
+        }
+        if (cause instanceof AiUnavailableException) {
+            // The message names a status or failure kind, never the prompt.
+            log.warn("AI provider unavailable [trace={}]: {}", traceId(), cause.getMessage());
+            return of(ErrorCode.AI_UNAVAILABLE, HttpStatus.SERVICE_UNAVAILABLE,
+                    "The travel assistant is unavailable right now. Please try again in a minute.");
         }
         if (cause instanceof ResourceNotFoundException) {
             log.warn("Resource not found [trace={}]: {}", traceId(), cause.getMessage());
