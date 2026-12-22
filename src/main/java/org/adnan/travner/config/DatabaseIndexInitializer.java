@@ -17,12 +17,15 @@ import com.mongodb.client.MongoDatabase;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.index.IndexField;
 import org.springframework.data.mongodb.core.index.IndexInfo;
-import org.springframework.data.mongodb.core.index.IndexOperations;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +42,12 @@ import java.util.stream.Collectors;
  * values from raw Mongo documents, removes safe duplicate relationship rows,
  * aborts startup on ambiguous user duplicates, and then creates the unique
  * indexes. P2-07 can extend the same runner with non-unique indexes.</p>
+ *
+ * <p>The clean-up reads whole collections, so it runs once per database. A
+ * successful run is recorded in {@code migrations}, and later starts skip it
+ * while that record and the unique indexes it builds both exist: MongoDB then
+ * rejects duplicates, and every writer normalizes through the entities. To run
+ * it again, delete the record; when the clean-up changes, change its id.</p>
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -57,8 +66,23 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
     private static final String ACCOUNT_TOKENS = "account_tokens";
     private static final String REFRESH_TOKENS = "refresh_tokens";
     private static final String COMMENTS = "comments";
+    private static final String MIGRATIONS = "migrations";
+    private static final String IDENTITY_CLEANUP = "identity-cleanup-v1";
+
+    /** Built after the clean-up; while they exist, the cleaned rows stay unique. */
+    private static final List<UniqueIndex> IDENTITY_INDEXES = List.of(
+            new UniqueIndex(USERS, "users_userName_unique", "userName"),
+            new UniqueIndex(USERS, "users_email_unique", "email"),
+            new UniqueIndex(FOLLOWS, "follows_follower_following_unique", "followerId", "followingId"),
+            new UniqueIndex(POST_VOTES, "post_votes_post_user_unique", "postId", "userId"),
+            new UniqueIndex(CARTS, "carts_userId_unique", "userId"));
 
     private final MongoTemplate mongoTemplate;
+    /**
+     * Each collection's indexes, listed once per run. Indexes created during the
+     * run are not added: no two indexes asked for on one collection share keys.
+     */
+    private final Map<String, List<IndexInfo>> existingIndexes = new HashMap<>();
 
     public DatabaseIndexInitializer(MongoTemplate mongoTemplate) {
         this.mongoTemplate = mongoTemplate;
@@ -66,14 +90,36 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        existingIndexes.clear();
         warnIfNotReplicaSet();
-        normalizeUsers();
-        normalizeCarts();
-        deduplicateFollows();
-        deduplicateVotes();
+        boolean recorded = cleanupRecorded();
+        boolean skipCleanup = recorded && identityIndexesExist();
+        if (!skipCleanup) {
+            normalizeUsers();
+            normalizeCarts();
+            deduplicateFollows();
+            deduplicateVotes();
+        }
         createUniqueIndexes();
         createCompoundIndexes();
-        log.info("Identity normalization and index verification complete");
+        if (!recorded) {
+            recordCleanup();
+        }
+        if (skipCleanup) {
+            log.info("Index verification complete; identity normalization skipped, as {} is recorded in {}",
+                    IDENTITY_CLEANUP, MIGRATIONS);
+        } else {
+            log.info("Identity normalization and index verification complete");
+        }
+    }
+
+    private boolean cleanupRecorded() {
+        return mongoTemplate.exists(Query.query(Criteria.where("_id").is(IDENTITY_CLEANUP)), MIGRATIONS);
+    }
+
+    private void recordCleanup() {
+        mongoTemplate.save(new Document("_id", IDENTITY_CLEANUP).append("completedAt", Instant.now()), MIGRATIONS);
+        log.info("Recorded {} in {}; later starts skip identity normalization", IDENTITY_CLEANUP, MIGRATIONS);
     }
 
     /** Standalone MongoDB cannot run {@code @Transactional} writes; warn, do not abort. */
@@ -237,12 +283,16 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
         }
     }
 
+    /** A unique index on the same keys counts under any name, such as one auto-index-creation built. */
+    private boolean identityIndexesExist() {
+        return IDENTITY_INDEXES.stream().allMatch(index ->
+                existingIndexes(index.collection()).stream()
+                        .anyMatch(existing -> existing.isUnique()
+                                && sameKeysAndDirections(existing, ascending(index.fields()))));
+    }
+
     private void createUniqueIndexes() {
-        ensureUniqueIndex(USERS, "users_userName_unique", "userName");
-        ensureUniqueIndex(USERS, "users_email_unique", "email");
-        ensureUniqueIndex(FOLLOWS, "follows_follower_following_unique", "followerId", "followingId");
-        ensureUniqueIndex(POST_VOTES, "post_votes_post_user_unique", "postId", "userId");
-        ensureUniqueIndex(CARTS, "carts_userId_unique", "userId");
+        IDENTITY_INDEXES.forEach(index -> ensureUniqueIndex(index.collection(), index.name(), index.fields()));
     }
 
     /**
@@ -292,16 +342,19 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
     }
 
     private void ensureUniqueIndex(String collection, String name, String... fields) {
+        ensureIndex(collection, name, true, ascending(fields));
+    }
+
+    private static Index ascending(String... fields) {
         Index index = new Index();
         for (String field : fields) {
             index.on(field, Sort.Direction.ASC);
         }
-        ensureIndex(collection, name, true, index);
+        return index;
     }
 
     private void ensureIndex(String collection, String name, boolean unique, Index index) {
-        IndexOperations indexOperations = mongoTemplate.indexOps(collection);
-        for (IndexInfo existing : indexOperations.getIndexInfo()) {
+        for (IndexInfo existing : existingIndexes(collection)) {
             if (!sameKeysAndDirections(existing, index)) {
                 continue;
             }
@@ -322,10 +375,15 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
             return;
         }
         long start = System.nanoTime();
-        indexOperations.ensureIndex(unique ? index.unique().named(name) : index.named(name));
+        mongoTemplate.indexOps(collection).ensureIndex(unique ? index.unique().named(name) : index.named(name));
         log.info("Created {} index {} on {} in {} ms",
                 unique ? "unique" : "compound", name, collection,
                 java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+    }
+
+    private List<IndexInfo> existingIndexes(String collection) {
+        return existingIndexes.computeIfAbsent(collection,
+                name -> mongoTemplate.indexOps(name).getIndexInfo());
     }
 
     private boolean sameKeysAndDirections(IndexInfo existing, Index index) {
@@ -365,5 +423,8 @@ public class DatabaseIndexInitializer implements ApplicationRunner {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private record UniqueIndex(String collection, String name, String... fields) {
     }
 }

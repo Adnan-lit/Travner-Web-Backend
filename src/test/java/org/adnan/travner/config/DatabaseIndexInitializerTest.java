@@ -17,9 +17,11 @@ import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.index.IndexField;
 import org.springframework.data.mongodb.core.index.IndexInfo;
 import org.springframework.data.mongodb.core.index.IndexOperations;
+import org.springframework.data.mongodb.core.query.Query;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -29,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -279,10 +282,93 @@ class DatabaseIndexInitializerTest {
         verify(indexOperations, times(21)).ensureIndex(any(Index.class));
     }
 
+    @Test
+    void laterStartsSkipTheWholeCollectionReadsOnceTheCleanUpIsRecordedAndEnforced() {
+        givenARecordedCleanUpWithIndexes(allIdentityIndexes());
+
+        initializer.run(null);
+
+        verify(mongoTemplate, never()).findAll(any(), anyString());
+        verify(mongoTemplate, never()).findAll(any());
+    }
+
+    @Test
+    void aRecordedCleanUpRunsAgainWhenOneOfItsUniqueIndexesIsMissing() {
+        givenARecordedCleanUpWithIndexes(identityIndexesExcept("carts_userId_unique"));
+
+        initializer.run(null);
+
+        verify(mongoTemplate).findAll(Document.class, "users");
+        verify(mongoTemplate).findAll(Document.class, "carts");
+        verify(mongoTemplate).findAll(FollowEntry.class);
+        verify(mongoTemplate).findAll(PostVoteEntry.class);
+    }
+
+    @Test
+    void aSuccessfulCleanUpIsRecordedSoLaterStartsCanSkipIt() {
+        when(mongoTemplate.indexOps(anyString())).thenReturn(indexOperations);
+
+        initializer.run(null);
+
+        ArgumentCaptor<Document> record = ArgumentCaptor.forClass(Document.class);
+        verify(mongoTemplate).save(record.capture(), eq("migrations"));
+        assertEquals("identity-cleanup-v1", record.getValue().get("_id"));
+    }
+
+    @Test
+    void aFailedCleanUpIsNotRecorded() {
+        when(mongoTemplate.findAll(Document.class, "users")).thenReturn(List.of(
+                user("Alice", "alice@example.com"),
+                user("alice", "other@example.com")));
+
+        assertThrows(IllegalStateException.class, () -> initializer.run(null));
+
+        verify(mongoTemplate, never()).save(any(), eq("migrations"));
+    }
+
+    @Test
+    void aStartOnAnIndexedDatabaseListsEachCollectionsIndexesOnce() {
+        givenARecordedCleanUpWithIndexes(allIdentityIndexes());
+
+        initializer.run(null);
+
+        // The 21 indexes live on 12 collections.
+        verify(indexOperations, times(12)).getIndexInfo();
+    }
+
     private Document rawCart(String userId) {
         Document cart = new Document("_id", new ObjectId());
         cart.put("userId", userId);
         return cart;
+    }
+
+    private void givenARecordedCleanUpWithIndexes(List<IndexInfo> indexes) {
+        when(mongoTemplate.exists(any(Query.class), eq("migrations"))).thenReturn(true);
+        when(mongoTemplate.indexOps(anyString())).thenReturn(indexOperations);
+        when(indexOperations.getIndexInfo()).thenReturn(indexes);
+    }
+
+    private List<IndexInfo> allIdentityIndexes() {
+        return identityIndexesExcept();
+    }
+
+    private List<IndexInfo> identityIndexesExcept(String... missing) {
+        Set<String> skipped = Set.of(missing);
+        return List.of(
+                        uniqueIndex("users_userName_unique", "userName"),
+                        uniqueIndex("users_email_unique", "email"),
+                        uniqueIndex("follows_follower_following_unique", "followerId", "followingId"),
+                        uniqueIndex("post_votes_post_user_unique", "postId", "userId"),
+                        uniqueIndex("carts_userId_unique", "userId"))
+                .stream()
+                .filter(index -> !skipped.contains(index.getName()))
+                .toList();
+    }
+
+    private IndexInfo uniqueIndex(String name, String... fields) {
+        return new IndexInfo(Arrays.stream(fields)
+                .map(field -> IndexField.create(field, Sort.Direction.ASC))
+                .toList(), name, true, false, null);
     }
 
     private Document user(String userName, String email) {
