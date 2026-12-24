@@ -29,7 +29,7 @@ All variables are documented in [`env.example`](env.example). The important ones
 | `CORS_ALLOWED_ORIGINS`, `WS_ALLOWED_ORIGINS` | Exact frontend origins. |
 | `OPENROUTER_API_KEY` | Optional; enables `/api/ai/**`. Without it those endpoints answer 503 `AI_UNAVAILABLE`. |
 | `OPENROUTER_MODELS` | Optional; comma-separated OpenRouter model IDs, default `openrouter/free`. The first is the default and the rest are fallbacks. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`, `FRONTEND_URL` | Verification and password-reset email. Leave `SMTP_HOST` empty to skip sending (logged as a warning). |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`, `FRONTEND_URL` | Verification and password-reset email. Leave `SMTP_HOST` empty to skip sending (logged as a warning). On Render's free plan use port 2525 (see below). |
 | `PAYMENT_BKASH_NUMBER`, `PAYMENT_ROCKET_NUMBER`, `PAYMENT_NAGAD_NUMBER` | The shop's receiving number for each mobile wallet (`01XXXXXXXXX`). A wallet appears at checkout only when its number is set; buyers send money there and enter the transaction ID, and an admin confirms it from the order page. |
 | `PAYMENT_*_ACCOUNT_TYPE` | `PERSONAL` (buyers use Send Money, the default) or `MERCHANT` (buyers use Payment). |
 | `PAYMENT_COD_ENABLED` | `true` by default; set `false` to turn off cash on delivery. |
@@ -55,9 +55,17 @@ it at this repo, then fill in the secrets it asks for:
 - `CORS_ALLOWED_ORIGINS` and `WS_ALLOWED_ORIGINS`: the exact Vercel origin,
   e.g. `https://travner.vercel.app`.
 - `OPENROUTER_API_KEY`: optional.
-- `FRONTEND_URL`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`:
-  email for verification and password reset (any SMTP provider; port 587
-  with STARTTLS by default). Without `SMTP_HOST` no email is sent.
+- `FRONTEND_URL`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
+  `SMTP_PASSWORD`: email for verification and password reset, over any SMTP
+  provider (STARTTLS when the server offers it). Without `SMTP_HOST` no email
+  is sent. Render's free plan blocks outbound ports 25, 465 and 587, so use a
+  provider that also accepts port 2525. With Brevo (free, 300 emails a day):
+  - `SMTP_HOST=smtp-relay.brevo.com` and `SMTP_PORT=2525`.
+  - `SMTP_USERNAME`: the login on Brevo's SMTP & API page, SMTP tab.
+  - `SMTP_PASSWORD`: an SMTP key from that tab, not an API key.
+  - `MAIL_FROM`: a sender verified in Brevo, e.g. `Travner <you@gmail.com>`.
+    Until you authenticate a domain of your own in Brevo, it sends from an
+    address of its own in place of a free-mail sender like Gmail.
 
 The frontend reaches the API through a same-origin Vercel rewrite (the refresh
 cookie is `SameSite=Strict`), and chat connects directly to `/ws` on Render.

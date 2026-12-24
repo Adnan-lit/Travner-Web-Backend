@@ -12,7 +12,8 @@ spring:
       max-file-size: 20MB
       max-request-size: 25MB
   # Outbound SMTP for verification and password-reset emails. Leave SMTP_HOST
-  # empty to disable sending (a warning is logged instead).
+  # empty to disable sending (a warning is logged instead). Render's free plan
+  # blocks ports 25, 465 and 587, so set SMTP_PORT=2525 there.
   mail:
     host: ${SMTP_HOST:}
     port: ${SMTP_PORT:587}
