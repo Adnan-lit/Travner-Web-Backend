@@ -11,8 +11,9 @@ spring:
     multipart:
       max-file-size: 20MB
       max-request-size: 25MB
-  # Outbound SMTP for verification and password-reset emails. Leave SMTP_HOST
-  # empty to disable sending (a warning is logged instead).
+  # Outbound SMTP for verification and password-reset emails, used only when
+  # BREVO_API_KEY is empty (Render's free plan blocks SMTP ports). With neither
+  # set, nothing is sent and a warning is logged.
   mail:
     host: ${SMTP_HOST:}
     port: ${SMTP_PORT:587}
@@ -42,6 +43,10 @@ app:
   frontend-url: ${FRONTEND_URL:http://localhost:4200}
   mail:
     from: ${MAIL_FROM:Travner <no-reply@travner.local>}
+    # Brevo's HTTPS email API, used instead of SMTP when set. MAIL_FROM must be
+    # a sender verified in Brevo.
+    brevo:
+      api-key: ${BREVO_API_KEY:}
 
   # Demo content (see DataSeeder): five demo travellers with posts, trips,
   # guides, products and chats, seeded once. Accounts sign in with

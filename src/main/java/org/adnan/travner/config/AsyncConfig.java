@@ -22,7 +22,7 @@ public class AsyncConfig {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(2);
         executor.setMaxPoolSize(4);
-        // SMTP sends are slow but rare; a short queue absorbs bursts without unbounded memory.
+        // Email sends are slow but rare; a short queue absorbs bursts without unbounded memory.
         executor.setQueueCapacity(200);
         executor.setThreadNamePrefix("email-");
         executor.setWaitForTasksToCompleteOnShutdown(true);

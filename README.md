@@ -29,7 +29,8 @@ All variables are documented in [`env.example`](env.example). The important ones
 | `CORS_ALLOWED_ORIGINS`, `WS_ALLOWED_ORIGINS` | Exact frontend origins. |
 | `OPENROUTER_API_KEY` | Optional; enables `/api/ai/**`. Without it those endpoints answer 503 `AI_UNAVAILABLE`. |
 | `OPENROUTER_MODELS` | Optional; comma-separated OpenRouter model IDs, default `openrouter/free`. The first is the default and the rest are fallbacks. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`, `FRONTEND_URL` | Verification and password-reset email. Leave `SMTP_HOST` empty to skip sending (logged as a warning). |
+| `BREVO_API_KEY`, `MAIL_FROM`, `FRONTEND_URL` | Verification and password-reset email, sent through Brevo's HTTPS API. `MAIL_FROM` must be a sender verified in Brevo. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Used for email only when `BREVO_API_KEY` is empty; Render's free plan blocks SMTP. With neither set, no email is sent (logged as a warning). |
 | `PAYMENT_BKASH_NUMBER`, `PAYMENT_ROCKET_NUMBER`, `PAYMENT_NAGAD_NUMBER` | The shop's receiving number for each mobile wallet (`01XXXXXXXXX`). A wallet appears at checkout only when its number is set; buyers send money there and enter the transaction ID, and an admin confirms it from the order page. |
 | `PAYMENT_*_ACCOUNT_TYPE` | `PERSONAL` (buyers use Send Money, the default) or `MERCHANT` (buyers use Payment). |
 | `PAYMENT_COD_ENABLED` | `true` by default; set `false` to turn off cash on delivery. |
@@ -55,9 +56,24 @@ it at this repo, then fill in the secrets it asks for:
 - `CORS_ALLOWED_ORIGINS` and `WS_ALLOWED_ORIGINS`: the exact Vercel origin,
   e.g. `https://travner.vercel.app`.
 - `OPENROUTER_API_KEY`: optional.
-- `FRONTEND_URL`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`:
-  email for verification and password reset (any SMTP provider; port 587
-  with STARTTLS by default). Without `SMTP_HOST` no email is sent.
+- `FRONTEND_URL`, `MAIL_FROM`, `BREVO_API_KEY`: email for verification and
+  password reset. Render's free plan blocks SMTP ports, so the backend sends
+  through Brevo's HTTPS API (the free plan sends 300 emails a day):
+  1. Create a free account at <https://www.brevo.com>, then add and verify
+     the address `MAIL_FROM` names as a sender. Until you authenticate a
+     domain of your own in Brevo, it replaces a free-mail sender, such as a
+     Gmail address, with an address of its own.
+  2. Create an API key in Brevo and set it as `BREVO_API_KEY`.
+  3. In Brevo, under Settings > Security > Authorized IPs, add the service's
+     outbound IPs (Render: the service's Connect menu, Outbound tab) or turn
+     off IP blocking for API keys. Brevo starts blocking unknown IPs 30 days
+     after a key is first used.
+  4. Ask for a password reset, then check the inbox or Brevo's transactional
+     logs. The `prod` profile logs only warnings and errors, so Render's logs
+     show a failed send (`Failed to send ... via Brevo`) but not a good one.
+
+  `SMTP_HOST`, `SMTP_USERNAME` and `SMTP_PASSWORD` still work when
+  `BREVO_API_KEY` is empty, e.g. locally or on a paid instance.
 
 The frontend reaches the API through a same-origin Vercel rewrite (the refresh
 cookie is `SameSite=Strict`), and chat connects directly to `/ws` on Render.

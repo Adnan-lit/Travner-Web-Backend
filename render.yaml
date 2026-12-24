@@ -35,6 +35,9 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
+      # Brevo API key: email goes through Brevo's HTTPS API (the free plan blocks SMTP)
+      - key: BREVO_API_KEY
+        sync: false
       # Set to true once to fill an empty site with demo content
       - key: DEMO_CONTENT_ENABLED
         value: "false"
@@ -48,6 +51,7 @@ services:
         sync: false
       - key: PAYMENT_NAGAD_NUMBER
         sync: false
+      # SMTP fallback, used only when BREVO_API_KEY is empty
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT

@@ -1,6 +1,8 @@
 package org.adnan.travner.service;
 
 import jakarta.mail.MessagingException;
+import jakarta.mail.internet.AddressException;
+import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.adnan.travner.config.AsyncConfig;
@@ -11,26 +13,31 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.HtmlUtils;
 
 /**
- * Sends transactional mail over SMTP (SMTP_* environment variables). Sending is
- * asynchronous so request latency never reveals whether an account exists, and
- * a missing SMTP configuration downgrades to a warning instead of an error.
- * Links carry secrets, so they are never logged.
+ * Sends transactional mail: through Brevo's HTTPS API when BREVO_API_KEY is set, otherwise over
+ * SMTP (SMTP_* environment variables), which Render's free plan blocks. Sending is asynchronous so
+ * request latency never reveals whether an account exists, and missing configuration downgrades to
+ * a warning instead of an error. Links carry secrets, so they are never logged, and neither are
+ * recipients' addresses.
  */
 @Service
 @Slf4j
 public class EmailService {
 
     private final ObjectProvider<JavaMailSender> mailSender;
+    private final BrevoMailClient brevo;
     private final String smtpHost;
     private final String from;
 
     public EmailService(ObjectProvider<JavaMailSender> mailSender,
+                        BrevoMailClient brevo,
                         @Value("${spring.mail.host:}") String smtpHost,
                         @Value("${app.mail.from:Travner <no-reply@travner.local>}") String from) {
         this.mailSender = mailSender;
+        this.brevo = brevo;
         this.smtpHost = smtpHost;
         this.from = from;
     }
@@ -53,18 +60,45 @@ public class EmailService {
     }
 
     private void send(String to, String subject, String intro, String action, String link, String footer) {
-        JavaMailSender sender = mailSender.getIfAvailable();
-        if (smtpHost == null || smtpHost.isBlank() || sender == null) {
-            log.warn("SMTP is not configured (SMTP_HOST); skipped \"{}\" email", subject);
+        String text = intro + "\n\n" + link + "\n\n" + footer;
+        String html = html(intro, action, link, footer);
+        if (brevo.isConfigured()) {
+            sendWithBrevo(to, subject, text, html);
             return;
         }
+        JavaMailSender sender = mailSender.getIfAvailable();
+        if (smtpHost == null || smtpHost.isBlank() || sender == null) {
+            log.warn("Email is not configured (BREVO_API_KEY or SMTP_HOST); skipped \"{}\" email", subject);
+            return;
+        }
+        sendWithSmtp(sender, to, subject, text, html);
+    }
+
+    private void sendWithBrevo(String to, String subject, String text, String html) {
+        InternetAddress sender;
+        try {
+            sender = new InternetAddress(from, true);
+        } catch (AddressException e) {
+            log.error("Failed to send \"{}\" email via Brevo: MAIL_FROM is not a valid address", subject);
+            return;
+        }
+        try {
+            brevo.send(sender, to, subject, text, html);
+            log.info("Sent \"{}\" email via Brevo", subject);
+        } catch (BrevoMailClient.BrevoMailException | RestClientException e) {
+            // Both messages carry only the status and Brevo's code, or the URL and the I/O cause.
+            log.error("Failed to send \"{}\" email via Brevo: {}", subject, e.getMessage());
+        }
+    }
+
+    private void sendWithSmtp(JavaMailSender sender, String to, String subject, String text, String html) {
         try {
             MimeMessage message = sender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setFrom(from);
             helper.setTo(to);
             helper.setSubject(subject);
-            helper.setText(intro + "\n\n" + link + "\n\n" + footer, html(intro, action, link, footer));
+            helper.setText(text, html);
             sender.send(message);
             log.info("Sent \"{}\" email", subject);
         } catch (MessagingException | MailException e) {
