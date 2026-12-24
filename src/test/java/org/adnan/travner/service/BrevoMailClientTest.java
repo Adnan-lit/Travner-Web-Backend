@@ -1,12 +1,20 @@
 package org.adnan.travner.service;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
 import jakarta.mail.internet.InternetAddress;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+
+import java.net.URI;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,6 +25,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
+@ExtendWith(OutputCaptureExtension.class)
 class BrevoMailClientTest {
 
     private final RestClient.Builder builder = RestClient.builder();
@@ -87,6 +96,38 @@ class BrevoMailClientTest {
                 "alice@example.com", "Reset your Travner password", "plain text", "<p>html</p>"))
                 .isInstanceOf(BrevoMailClient.BrevoMailException.class)
                 .hasMessage("HTTP 502 unknown");
+    }
+
+    @Test
+    void reportsARedirectAsAFailure() {
+        server.expect(requestTo(BrevoMailClient.SEND_URL))
+                .andRespond(withStatus(HttpStatus.MOVED_PERMANENTLY)
+                        .location(URI.create("https://api.brevo.example/v4/smtp/email")));
+
+        assertThatThrownBy(() -> client.send(new InternetAddress("Travner <no-reply@travner.example>"),
+                "alice@example.com", "Reset your Travner password", "plain text", "<p>html</p>"))
+                .isInstanceOf(BrevoMailClient.BrevoMailException.class)
+                .hasMessage("HTTP 301 unknown");
+    }
+
+    @Test
+    void keepsTheEmailOutOfDebugLogs(CapturedOutput output) throws Exception {
+        server.expect(requestTo(BrevoMailClient.SEND_URL)).andRespond(withStatus(HttpStatus.CREATED));
+        Logger webClientLog = (Logger) LoggerFactory.getLogger("org.springframework.web.client");
+        Level previous = webClientLog.getLevel();
+        webClientLog.setLevel(Level.DEBUG);
+        try {
+            client.send(new InternetAddress("Travner <no-reply@travner.example>"), "alice@example.com",
+                    "Reset your Travner password", "https://travner.example/reset-password?token=secret",
+                    "<p>html</p>");
+        } finally {
+            webClientLog.setLevel(previous);
+        }
+
+        server.verify();
+        assertThat(output).contains("Writing [")
+                .doesNotContain("alice@example.com")
+                .doesNotContain("token=secret");
     }
 
     @Test

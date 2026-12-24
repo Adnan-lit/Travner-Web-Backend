@@ -88,6 +88,9 @@ public class EmailService {
         } catch (BrevoMailClient.BrevoMailException | RestClientException e) {
             // Both messages carry only the status and Brevo's code, or the URL and the I/O cause.
             log.error("Failed to send \"{}\" email via Brevo: {}", subject, e.getMessage());
+        } catch (RuntimeException e) {
+            // Anything else could carry the key or the email in its message, so log only its type.
+            log.error("Failed to send \"{}\" email via Brevo: {}", subject, e.getClass().getSimpleName());
         }
     }
 

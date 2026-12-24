@@ -11,6 +11,7 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.web.client.ResourceAccessException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
@@ -106,6 +107,20 @@ class EmailServiceTest {
         assertThat(output)
                 .contains("Failed to send \"Verify your Travner email\" email via Brevo: I/O error")
                 .doesNotContain("token=t");
+    }
+
+    @Test
+    void logsAnUnexpectedBrevoErrorWithoutItsMessage(CapturedOutput output) {
+        when(brevo.isConfigured()).thenReturn(true);
+        doThrow(new IllegalArgumentException("invalid header value: \"xkeysib-secret\""))
+                .when(brevo).send(any(), any(), any(), any(), any());
+        EmailService service = new EmailService(provider(smtp), brevo, "", FROM);
+
+        assertThatCode(() -> service.sendPasswordResetEmail("alice@example.com", "Alice", RESET_LINK))
+                .doesNotThrowAnyException();
+        assertThat(output)
+                .contains("Failed to send \"Reset your Travner password\" email via Brevo: IllegalArgumentException")
+                .doesNotContain("xkeysib-secret");
     }
 
     @Test

@@ -1,11 +1,11 @@
 package org.adnan.travner.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.internet.InternetAddress;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -24,8 +24,10 @@ import java.util.regex.Pattern;
 /**
  * Sends one email through Brevo's transactional email API ({@code POST /v3/smtp/email}) over HTTPS,
  * which Render's free plan allows while it blocks outbound SMTP. The API key travels only in the
- * {@code api-key} header. A failed send reports the HTTP status and Brevo's short error code, never
- * Brevo's error message, because that can repeat a recipient's address.
+ * {@code api-key} header. Any answer other than 2xx is a failed send, reported with the HTTP status
+ * and Brevo's short error code, never Brevo's error message, because that can repeat a recipient's
+ * address. The request body goes out as ready-made JSON bytes, so Spring's debug logging of request
+ * bodies shows neither the recipient nor the emailed link.
  */
 @Component
 public class BrevoMailClient {
@@ -60,9 +62,9 @@ public class BrevoMailClient {
                 .header("api-key", apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON)
-                .body(body(from, to, subject, text, html))
+                .body(json(body(from, to, subject, text, html)))
                 .retrieve()
-                .onStatus(HttpStatusCode::isError, (request, response) -> {
+                .onStatus(status -> !status.is2xxSuccessful(), (request, response) -> {
                     throw new BrevoMailException(response.getStatusCode().value(), errorCode(response));
                 })
                 .toBodilessEntity();
@@ -84,6 +86,14 @@ public class BrevoMailClient {
         body.put("htmlContent", html);
         body.put("textContent", text);
         return body;
+    }
+
+    private static byte[] json(Map<String, Object> body) {
+        try {
+            return JSON.writeValueAsBytes(body);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not write the Brevo request", e);
+        }
     }
 
     /** Brevo's short error code, such as {@code unauthorized}; anything else counts as "unknown". */

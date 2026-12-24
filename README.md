@@ -66,8 +66,8 @@ it at this repo, then fill in the secrets it asks for:
   2. Create an API key in Brevo and set it as `BREVO_API_KEY`.
   3. In Brevo, under Settings > Security > Authorized IPs, add the service's
      outbound IPs (Render: the service's Connect menu, Outbound tab) or turn
-     off IP blocking for API keys. Brevo starts blocking unknown IPs 30 days
-     after a key is first used.
+     off IP blocking for API keys. Brevo first authorizes the IPs a new key is
+     used from, then blocks unknown IPs once it has seen no new one for 30 days.
   4. Ask for a password reset, then check the inbox or Brevo's transactional
      logs. The `prod` profile logs only warnings and errors, so Render's logs
      show a failed send (`Failed to send ... via Brevo`) but not a good one.
