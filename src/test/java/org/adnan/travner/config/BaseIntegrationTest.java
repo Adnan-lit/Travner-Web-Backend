@@ -1,5 +1,6 @@
 package org.adnan.travner.config;
 
+import org.bson.types.ObjectId;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.MongoDBContainer;
@@ -30,6 +31,9 @@ public abstract class BaseIntegrationTest {
                 MONGODB.start();
             }
         }
-        registry.add("spring.data.mongodb.uri", MONGODB::getReplicaSetUrl);
+        // Runs once per Spring context, so each context gets its own database. The app refuses to
+        // start on duplicate usernames: in a shared one, rows left by a class could stop the next.
+        String database = "test_" + new ObjectId();
+        registry.add("spring.data.mongodb.uri", () -> MONGODB.getReplicaSetUrl(database));
     }
 }
