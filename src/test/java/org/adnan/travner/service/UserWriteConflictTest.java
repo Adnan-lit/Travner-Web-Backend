@@ -4,6 +4,7 @@ import com.mongodb.client.ClientSession;
 import com.mongodb.client.MongoClient;
 import org.adnan.travner.TravnerApplication;
 import org.adnan.travner.config.BaseIntegrationTest;
+import org.adnan.travner.config.DatabaseIndexInitializer;
 import org.adnan.travner.entry.FollowEntry;
 import org.adnan.travner.entry.UserEntry;
 import org.adnan.travner.exception.DuplicateUserException;
@@ -53,6 +54,7 @@ class UserWriteConflictTest extends BaseIntegrationTest {
     @Autowired private MongoTemplate mongoTemplate;
     @Autowired private MongoClient mongoClient;
     @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private DatabaseIndexInitializer databaseIndexInitializer;
 
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
 
@@ -60,6 +62,8 @@ class UserWriteConflictTest extends BaseIntegrationTest {
     void clean() {
         followRepository.deleteAll();
         userRepository.deleteAll();
+        // Other test classes drop these collections, and the unique indexes tested here go with them
+        databaseIndexInitializer.run(null);
     }
 
     @AfterEach
