@@ -63,6 +63,15 @@ The frontend reaches the API through a same-origin Vercel rewrite (the refresh
 cookie is `SameSite=Strict`), and chat connects directly to `/ws` on Render.
 The STOMP broker and rate limiter are in-memory, so run a **single instance**.
 
+On the free plan Render stops the service after 15 minutes without requests.
+The next request then waits about two minutes while it starts again, and chat
+WebSockets drop. A paid instance type never sleeps. To keep a free service
+awake, have an external uptime monitor request `/actuator/health` every 5 to 10
+minutes; running all month uses up to 744 of the 750 free instance hours that
+all free services in a Render workspace share. A scheduled GitHub Actions
+workflow can't do it: GitHub started this repo's 10-minute schedule only every
+few hours.
+
 ## AI assistant
 
 `AIService` calls OpenRouter with the models in `OPENROUTER_MODELS` (default

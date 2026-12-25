@@ -4,8 +4,8 @@ services:
   - type: web
     name: travner-web-backend
     runtime: docker
-    # Free sleeps after 15 min idle (the keep-warm workflow pings it) and drops chat
-    # WebSockets on sleep; starter stays up.
+    # Free sleeps after 15 minutes without requests, takes about two minutes to wake
+    # and drops chat WebSockets; a paid instance never sleeps. See README.
     plan: free
     region: singapore
     branch: master

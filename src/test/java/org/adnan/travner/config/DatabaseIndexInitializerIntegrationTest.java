@@ -10,6 +10,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.IndexInfo;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.Duration;
@@ -103,6 +105,40 @@ class DatabaseIndexInitializerIntegrationTest extends BaseIntegrationTest {
         assertTrue(ex.getMessage().contains("username"));
     }
 
+    @Test
+    void aRecordedCleanUpIsNotRepeatedOnLaterStarts() {
+        initializer.run(null);
+        // Stored past the entity setters, as only a manual write could do now.
+        mongoTemplate.insert(user(" Carol ", "carol@example.com"), "users");
+
+        initializer.run(null);
+
+        assertEquals(" Carol ", storedUserName());
+    }
+
+    @Test
+    void deletingTheRecordRunsTheCleanUpAgain() {
+        initializer.run(null);
+        mongoTemplate.insert(user(" Carol ", "carol@example.com"), "users");
+        mongoTemplate.remove(Query.query(Criteria.where("_id").is("identity-cleanup-v1")), "migrations");
+
+        initializer.run(null);
+
+        assertEquals("carol", storedUserName());
+    }
+
+    @Test
+    void aMissingUniqueIndexRunsTheCleanUpAgainAndRebuildsIt() {
+        initializer.run(null);
+        mongoTemplate.insert(user(" Carol ", "carol@example.com"), "users");
+        mongoTemplate.indexOps("users").dropIndex("users_email_unique");
+
+        initializer.run(null);
+
+        assertEquals("carol", storedUserName());
+        assertTrue(uniqueNames("users").contains("users_email_unique"));
+    }
+
     private void assertIndex(String collection, String name) {
         assertTrue(mongoTemplate.indexOps(collection).getIndexInfo().stream()
                         .anyMatch(index -> name.equals(index.getName()) && !index.isUnique()),
@@ -114,6 +150,12 @@ class DatabaseIndexInitializerIntegrationTest extends BaseIntegrationTest {
                 .filter(IndexInfo::isUnique)
                 .map(IndexInfo::getName)
                 .collect(Collectors.toSet());
+    }
+
+    private String storedUserName() {
+        List<Document> users = mongoTemplate.findAll(Document.class, "users");
+        assertEquals(1, users.size());
+        return users.get(0).getString("userName");
     }
 
     private Document user(String userName, String email) {
