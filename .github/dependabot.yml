@@ -1,14 +1,30 @@
+# Version updates: one grouped PR per ecosystem per month.
+# Security updates (only if turned on in the repo's settings) are grouped per
+# ecosystem too, and come whenever an advisory appears.
 version: 2
 updates:
   - package-ecosystem: maven
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+      interval: monthly
     groups:
-      spring:
-        patterns: ["org.springframework*", "org.springdoc*"]
+      maven:
+        patterns: ["*"]
+      maven-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    # Major versions (Spring Boot 4, springdoc 3, ...) need a migration, so do
+    # them by hand. Dependabot then offers the newest minor or patch instead.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
