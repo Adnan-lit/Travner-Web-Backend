@@ -34,6 +34,7 @@ All variables are documented in [`env.example`](env.example). The important ones
 | `PAYMENT_*_ACCOUNT_TYPE` | `PERSONAL` (buyers use Send Money, the default) or `MERCHANT` (buyers use Payment). |
 | `PAYMENT_COD_ENABLED` | `true` by default; set `false` to turn off cash on delivery. |
 | `APP_BOOTSTRAP_ADMIN_USERNAME`, `APP_BOOTSTRAP_ADMIN_PASSWORD` | Optional one-time first admin. There is no default admin. |
+| `APP_PROMOTE_ADMIN_USERNAME` | Optional and one-time. Gives this existing account the admin role at startup; remove it afterwards. |
 
 ## Deploy to Render
 
