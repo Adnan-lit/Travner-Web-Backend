@@ -7,6 +7,8 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** A local stand-in for OpenRouter's {@code /chat/completions}: records requests, replies as told. */
@@ -19,15 +21,22 @@ final class OpenRouterStub {
     private volatile int replyStatus = 200;
     private volatile String replyBody = answer("Visit Sylhet");
 
+    private final Queue<Reply> onceReplies = new ConcurrentLinkedQueue<>();
+
+    private record Reply(int status, String body) {
+    }
+
     private OpenRouterStub(HttpServer server) {
         this.server = server;
         server.createContext("/chat/completions", exchange -> {
             requests.incrementAndGet();
             lastAuthorization = exchange.getRequestHeaders().getFirst("Authorization");
             lastBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            byte[] body = replyBody.getBytes(StandardCharsets.UTF_8);
+            Reply once = onceReplies.poll();
+            Reply reply = once != null ? once : new Reply(replyStatus, replyBody);
+            byte[] body = reply.body().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(replyStatus, body.length);
+            exchange.sendResponseHeaders(reply.status(), body.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(body);
             }
@@ -55,6 +64,11 @@ final class OpenRouterStub {
     void reply(int status, String body) {
         replyStatus = status;
         replyBody = body;
+    }
+
+    /** Replies this way to the next request only. */
+    void replyOnce(int status, String body) {
+        onceReplies.add(new Reply(status, body));
     }
 
     int requests() {

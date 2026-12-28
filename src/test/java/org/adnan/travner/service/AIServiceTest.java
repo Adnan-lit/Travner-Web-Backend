@@ -87,7 +87,7 @@ class AIServiceTest {
 
         assertThatThrownBy(() -> aiService.chat("hi", null)).isInstanceOf(AiUnavailableException.class);
         assertThat(aiService.lastFailureAt()).isNotNull();
-        // One retry, and only for a server error
+        // One retry, and not when every model was refused or the account is over its limit
         assertThat(openRouter.requests()).isEqualTo(status >= 500 ? 2 : 1);
     }
 
@@ -97,6 +97,50 @@ class AIServiceTest {
         openRouter.reply(200, body);
 
         assertThatThrownBy(() -> aiService.chat("hi", null)).isInstanceOf(AiUnavailableException.class);
+    }
+
+    @Test
+    void asksModelsNotToSpendTheAnswerOnReasoning() throws Exception {
+        aiService.chat("hi", null);
+
+        JsonNode request = json.readTree(openRouter.lastBody());
+        assertThat(request.at("/reasoning/enabled").isBoolean()).isTrue();
+        assertThat(request.at("/reasoning/enabled").asBoolean()).isFalse();
+    }
+
+    /** What a thinking model sends when it uses every token before it starts to answer. */
+    @ParameterizedTest
+    @ValueSource(strings = {"\"\"", "null"})
+    void emptyAnswerIsRetriedWithTheNextModel(String content) throws Exception {
+        openRouter.replyOnce(200, "{\"model\":\"example/thinker:free\",\"choices\":[{\"finish_reason\":\"length\","
+                + "\"message\":{\"content\":" + content + "}}],\"usage\":{\"completion_tokens\":1000}}");
+
+        assertThat(aiService.chat("hi", null)).isEqualTo("Visit Sylhet");
+
+        assertThat(openRouter.requests()).isEqualTo(2);
+        assertThat(texts(json.readTree(openRouter.lastBody()).get("models"))).containsExactly("example/backup-model:free");
+        assertThat(json.readTree(openRouter.lastBody()).at("/reasoning/enabled").asBoolean(true)).isFalse();
+        assertThat(aiService.lastFailureAt()).isNull();
+    }
+
+    @Test
+    void modelThatMustReasonIsRetriedWithReasoningAllowed() throws Exception {
+        openRouter.replyOnce(400, "{\"error\":{\"code\":400,\"message\":\"Reasoning is mandatory\"}}");
+
+        assertThat(aiService.chat("hi", null)).isEqualTo("Visit Sylhet");
+
+        JsonNode retry = json.readTree(openRouter.lastBody());
+        assertThat(retry.has("reasoning")).isFalse();
+        assertThat(retry.get("max_tokens").asInt()).isGreaterThan(1000);
+    }
+
+    @Test
+    void twoEmptyAnswersAreAiUnavailable() {
+        openRouter.reply(200, OpenRouterStub.answer(""));
+
+        assertThatThrownBy(() -> aiService.chat("hi", null)).isInstanceOf(AiUnavailableException.class);
+        assertThat(openRouter.requests()).isEqualTo(2);
+        assertThat(aiService.lastFailureAt()).isNotNull();
     }
 
     @Test
