@@ -36,8 +36,14 @@ public class AIService {
     static final int MAX_CHAT_MESSAGE_LENGTH = 2000;
     /** Models sent per request: the chosen one, then fallbacks OpenRouter tries in order. */
     private static final int MAX_MODELS_PER_REQUEST = 3;
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+    /** Two attempts must fit inside the web app's 60-second limit. */
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(25);
+    private static final int MAX_TOKENS = 1000;
+    /** Room for a model that thinks before it answers. */
+    private static final int MAX_TOKENS_WITH_REASONING = 3000;
     private static final Duration RETRY_DELAY = Duration.ofSeconds(1);
+    private static final String SYSTEM_PROMPT = "You are a Bangladesh travel guide bot providing helpful travel advice. "
+            + "Answer directly, in at most 350 words.";
 
     private final ObjectMapper objectMapper;
     private final OpenRouterProperties properties;
@@ -182,24 +188,55 @@ public class AIService {
     }
 
     /**
-     * Call OpenRouter API using standard Java HTTP Client. Retries once, after a second, on a
-     * 5xx status or an I/O error; any other failure throws {@link AiUnavailableException}.
-     * Logs status codes only: never the prompt or the reply.
+     * Call OpenRouter API using standard Java HTTP Client. Makes a second attempt, with the next
+     * model, when the first one gets no usable answer; see {@link #attempt}.
+     * Logs status codes, model names and token counts only: never the prompt or the reply.
      */
     private String callOpenRouterAPI(String prompt, String model) {
         if (!properties.configured()) {
             throw new AiUnavailableException("OPENROUTER_API_KEY is not set");
         }
 
+        List<String> models = modelsFor(model);
+        boolean disableReasoning = true;
+        try {
+            return attempt(prompt, models, disableReasoning);
+        } catch (RetryableException e) {
+            log.warn("{}; retrying once", e.getMessage());
+            disableReasoning = !e.requestRefused;
+        }
+
+        pauseBeforeRetry();
+        // The model that was asked first may be the one that failed, so start with the next.
+        List<String> remaining = models.size() > 1 ? models.subList(1, models.size()) : models;
+        try {
+            return attempt(prompt, remaining, disableReasoning);
+        } catch (RetryableException e) {
+            throw failure(e.getMessage(), e);
+        }
+    }
+
+    /**
+     * One request to OpenRouter.
+     *
+     * @param disableReasoning asks models not to think first. Thinking counts towards
+     *                         {@code max_tokens}, so a model that thinks for long can use them all
+     *                         and send an empty answer. Models that always think refuse this with 400.
+     * @throws RetryableException on a 5xx or 400 status, an I/O error or a reply without an answer
+     */
+    private String attempt(String prompt, List<String> models, boolean disableReasoning) throws RetryableException {
         Map<String, Object> requestBody = new LinkedHashMap<>();
         // OpenRouter tries these in order until one answers; there is no separate "model" field.
-        requestBody.put("models", modelsFor(model));
+        requestBody.put("models", models);
         requestBody.put("messages", List.of(
-            Map.of("role", "system", "content", "You are a Bangladesh travel guide bot providing helpful travel advice."),
+            Map.of("role", "system", "content", SYSTEM_PROMPT),
             Map.of("role", "user", "content", prompt)
         ));
-        requestBody.put("max_tokens", 1000);
+        requestBody.put("max_tokens", disableReasoning ? MAX_TOKENS : MAX_TOKENS_WITH_REASONING);
         requestBody.put("temperature", 0.7);
+        if (disableReasoning) {
+            requestBody.put("reasoning", Map.of("enabled", false));
+        }
 
         String requestBodyJson;
         try {
@@ -218,33 +255,40 @@ public class AIService {
             .POST(HttpRequest.BodyPublishers.ofString(requestBodyJson))
             .build();
 
-        for (int attempt = 1; ; attempt++) {
-            boolean lastAttempt = attempt == 2;
-            try {
-                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-                int status = response.statusCode();
-                if (status == 200) {
-                    String answer = parseOpenRouterResponse(response.body());
-                    lastSuccessAt = Instant.now();
-                    return answer;
-                }
-                if (status >= 500 && !lastAttempt) {
-                    log.warn("OpenRouter answered {}; retrying once", status);
-                    pauseBeforeRetry();
-                    continue;
-                }
-                throw failure("OpenRouter answered " + status, null);
-            } catch (IOException e) {
-                if (!lastAttempt) {
-                    log.warn("Could not reach OpenRouter ({}); retrying once", e.getClass().getSimpleName());
-                    pauseBeforeRetry();
-                    continue;
-                }
-                throw failure("Could not reach OpenRouter", e);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw failure("Interrupted while waiting for OpenRouter", e);
-            }
+        HttpResponse<String> response;
+        try {
+            response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException e) {
+            throw new RetryableException("Could not reach OpenRouter (" + e.getClass().getSimpleName() + ")", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw failure("Interrupted while waiting for OpenRouter", e);
+        }
+
+        int status = response.statusCode();
+        if (status >= 500 || status == 400) {
+            throw new RetryableException("OpenRouter answered " + status, null, status == 400);
+        }
+        if (status != 200) {
+            throw failure("OpenRouter answered " + status, null);
+        }
+        String answer = parseOpenRouterResponse(response.body());
+        lastSuccessAt = Instant.now();
+        return answer;
+    }
+
+    /** The first attempt got no usable answer, and another may. */
+    private static final class RetryableException extends Exception {
+        /** OpenRouter answered 400: a model may not accept having its reasoning turned off. */
+        private final boolean requestRefused;
+
+        RetryableException(String message, Throwable cause) {
+            this(message, cause, false);
+        }
+
+        RetryableException(String message, Throwable cause, boolean requestRefused) {
+            super(message, cause);
+            this.requestRefused = requestRefused;
         }
     }
 
@@ -281,16 +325,22 @@ public class AIService {
     /**
      * Parse OpenRouter API response
      */
-    private String parseOpenRouterResponse(String responseBody) {
-        JsonNode content;
+    private String parseOpenRouterResponse(String responseBody) throws RetryableException {
+        JsonNode reply;
         try {
-            content = objectMapper.readTree(responseBody).path("choices").path(0).path("message").path("content");
+            reply = objectMapper.readTree(responseBody);
         } catch (JsonProcessingException e) {
-            throw failure("OpenRouter sent a reply that is not JSON", e);
+            throw new RetryableException("OpenRouter sent a reply that is not JSON", e);
         }
+        JsonNode choice = reply.path("choices").path(0);
+        JsonNode content = choice.path("message").path("content");
+        String details = "model=" + reply.path("model").asText("unknown")
+                + ", finish_reason=" + choice.path("finish_reason").asText("none")
+                + ", completion_tokens=" + reply.path("usage").path("completion_tokens").asInt();
         if (!content.isTextual() || content.asText().isBlank()) {
-            throw failure("OpenRouter sent no answer", null);
+            throw new RetryableException("OpenRouter sent no answer (" + details + ")", null);
         }
+        log.info("AI answered ({})", details);
         return content.asText();
     }
 
