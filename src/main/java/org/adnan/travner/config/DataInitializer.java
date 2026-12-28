@@ -12,6 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -21,6 +22,9 @@ import java.util.List;
  * {@code APP_BOOTSTRAP_ADMIN_PASSWORD} are supplied, and an admin already
  * existing in the database always wins. Credentials and password values are
  * never logged. Rotate the bootstrap password immediately after first login.</p>
+ *
+ * <p>{@code APP_PROMOTE_ADMIN_USERNAME} gives one existing account the ADMIN role
+ * at startup. Remove it afterwards; the account keeps the role.</p>
  */
 @Component
 @Profile("!test")
@@ -42,8 +46,13 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${APP_BOOTSTRAP_ADMIN_EMAIL:admin@travner.local}")
     private String bootstrapEmail;
 
+    @Value("${APP_PROMOTE_ADMIN_USERNAME:}")
+    private String promoteUsername;
+
     @Override
     public void run(String... args) {
+        promoteExistingUser();
+
         if (isBlank(bootstrapUsername) && isBlank(bootstrapPassword)) {
             return;
         }
@@ -94,6 +103,37 @@ public class DataInitializer implements CommandLineRunner {
             log.info("Bootstrap administrator '{}' created. Rotate its password immediately.", username);
         } catch (Exception e) {
             log.error("Could not create bootstrap administrator: {}", e.getMessage());
+        }
+    }
+
+    private void promoteExistingUser() {
+        if (isBlank(promoteUsername)) {
+            return;
+        }
+
+        String username = IdentityNormalizer.normalizeUsername(promoteUsername);
+        try {
+            UserEntry user = userRepository.findByuserName(username);
+            if (user == null) {
+                log.error("Cannot promote '{}' to administrator: no such user.", username);
+                return;
+            }
+
+            List<String> roles = user.getRoles() == null ? new ArrayList<>() : new ArrayList<>(user.getRoles());
+            if (roles.contains("ADMIN")) {
+                log.info("User '{}' is already an administrator. APP_PROMOTE_ADMIN_USERNAME can be removed.", username);
+                return;
+            }
+
+            if (!roles.contains("USER")) {
+                roles.add("USER");
+            }
+            roles.add("ADMIN");
+            user.setRoles(roles);
+            userRepository.save(user);
+            log.info("User '{}' promoted to administrator. Remove APP_PROMOTE_ADMIN_USERNAME now.", username);
+        } catch (Exception e) {
+            log.error("Could not promote '{}' to administrator: {}", username, e.getMessage());
         }
     }
 

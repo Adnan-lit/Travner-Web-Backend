@@ -17,6 +17,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -46,6 +48,7 @@ class DataInitializerTest {
         ReflectionTestUtils.setField(initializer, "bootstrapUsername", "");
         ReflectionTestUtils.setField(initializer, "bootstrapPassword", "");
         ReflectionTestUtils.setField(initializer, "bootstrapEmail", "admin@travner.local");
+        ReflectionTestUtils.setField(initializer, "promoteUsername", "");
 
         logger = (Logger) LoggerFactory.getLogger(DataInitializer.class);
         appender = new ListAppender<>();
@@ -142,6 +145,38 @@ class DataInitializerTest {
         configure("bootstrapadmin", STRONG_PASSWORD);
         when(userRepository.countAdmins()).thenReturn(0L);
         when(userRepository.findByuserName("bootstrapadmin")).thenReturn(new UserEntry());
+
+        initializer.run();
+
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void promotesAnExistingUserAndKeepsTheirRoles() {
+        ReflectionTestUtils.setField(initializer, "promoteUsername", " Existing_User ");
+        UserEntry user = UserEntry.builder().userName("existing_user").roles(List.of("USER")).build();
+        when(userRepository.findByuserName("existing_user")).thenReturn(user);
+
+        initializer.run();
+
+        verify(userRepository).save(user);
+        assertThat(user.getRoles()).containsExactly("USER", "ADMIN");
+    }
+
+    @Test
+    void doesNotSaveAUserWhoIsAlreadyAdmin() {
+        ReflectionTestUtils.setField(initializer, "promoteUsername", "existing_user");
+        when(userRepository.findByuserName("existing_user"))
+                .thenReturn(UserEntry.builder().userName("existing_user").roles(List.of("USER", "ADMIN")).build());
+
+        initializer.run();
+
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void doesNotCreateAnAccountWhenTheUserToPromoteIsMissing() {
+        ReflectionTestUtils.setField(initializer, "promoteUsername", "nobody_here");
 
         initializer.run();
 
